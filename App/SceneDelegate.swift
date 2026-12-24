@@ -1,10 +1,10 @@
 import InterfaceKit
 import UIKit
 
-/// The app opens the way every Kaizōsha app does: the opening, and the first time the mark above the Start
-/// sheet. From then on the opening gives way to Home. What stands on the screen is built in MindInterface;
-/// this file puts it in the window, hands it what the app was opened for, and tells the Hub when the app
-/// comes and goes.
+/// The app opens the way every Kaizōsha app does: the opening, which here is the app's own mark, and the
+/// first time the kit's mark above the Start sheet. From then on the opening gives way to Home. What stands
+/// on the screen is built in MindInterface; this file puts it in the window, hands it what the app was
+/// opened for, and tells the Hub when the app comes and goes.
 final class SceneDelegate: UIResponder, UIWindowSceneDelegate {
     var window: UIWindow?
     private var interface: MindInterface?
@@ -22,7 +22,7 @@ final class SceneDelegate: UIResponder, UIWindowSceneDelegate {
             let asked = options.shortcutItem
             let interface = MindInterface(hub: Hub.shared, asked: asked != nil)
             self.interface = interface
-            window.rootViewController = interface.launch
+            window.rootViewController = interface.first
             // The mark the Pilot knows this run of mind by: Apple's testing tools read a window's identifier,
             // and nothing a person sees or VoiceOver says comes of it. See PilotKey.
             window.accessibilityIdentifier = PilotKey.mark

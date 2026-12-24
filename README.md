@@ -61,7 +61,7 @@ Then choose a model in the app, under Preferences, Model, and tap Speak. On an i
 | `Shared/Pilot/` | What the app and the Pilot say to each other, compiled into both. |
 | `Tests/`, `UITests/` | Unit tests, and UI tests that open every screen. |
 | `Scripts/` | `generate-project.py`, `pilot`, `check`, and `rehearse.py`, a stand-in for a model. |
-| `Resources/` | The icon (a dot), the privacy manifest and the Settings page. |
+| `Resources/` | The icon (the full stop of mind. with a ring and a ring of beads around it), the privacy manifest and the Settings page. |
 | `Docs/` | The documentation below. |
 
 ## Documentation

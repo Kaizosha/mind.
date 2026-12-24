@@ -5,7 +5,7 @@ mind. 1.0 (3): Home, where what you asked is kept. And turning the microphone of
 This build is the app alone. The part that works other apps, the Pilot, cannot come through TestFlight: a Mac installs it. Without it, everything here works except the last section.
 
 New in this build: Home
-- Open the app. On a new install Start is shown once: tap Speak. After that the opening gives way to Home.
+- Open the app. The mark on the icon swells, beats twice, and the app opens through its dot. On a new install Start is shown once: tap Speak. After that the opening gives way to Home.
 - Tap New Conversation at the top of Home, type "What is the tallest mountain in Japan?" and send. Close the conversation: it is on Home as a card, under Today.
 - Tap the card: it opens where it stopped. Ask "And the second tallest?" It should know what you were talking about.
 - Touch and hold a card: Pin, Rename, Share, Delete. Pin one and it moves under Pinned. Rename one. Delete asks first.

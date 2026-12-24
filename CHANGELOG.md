@@ -14,6 +14,8 @@
 - A step that waits for your leave is asked about where you are. While mind. works another app the question comes in the Live Activity, in the Dynamic Island and on the Lock Screen, with Allow and Don't Allow, and mind. is not opened. Allow there needs the iPhone unlocked. A step at the very top of the screen, where the question would cover it, is asked about in mind., and so is one left unanswered for a quarter of a minute.
 - Allow and Don't Allow no longer look alike. Allow is the filled button and Don't Allow the quiet one, and Allow is red when the step pays, deletes or resets.
 - A conversation grows from the bottom: the newest line is just above where you type.
+- A new icon: the full stop of mind. with a ring around it and a ring of beads around that, the way a thing that is live is drawn.
+- A new opening. The mark on the icon is a bubble: it swells out of nothing and settles, sends out its rings and beats twice, and then the app is zoomed into through its dot. Home is made behind the mark while it plays, so the mark leaves the moment it has played.
 - A scroll stops where it is put. The page moves as far as mind. meant and no further. Before, it was flung on for more than as far again, and what it flew past was never read. In a long list a scroll takes under a second where it took two and a half, and mind. can ask for up to five in one go to get down a long page.
 - A page where something never stops moving, a video or an animation, no longer holds mind. up. A tap there takes two thirds of a second where it took five.
 - What is on the screen is read once the screen has really come to rest, and read again until two readings agree. A button of the page before is no longer listed on the page after.
