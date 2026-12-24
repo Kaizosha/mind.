@@ -29,6 +29,12 @@ import Foundation
 ///     MIND_START=1                   Start is shown, as on a new install, whatever was done before
 ///     MIND_START=0                   Start is passed over, as after it. Neither is remembered
 ///     MIND_NEWS=1                    what is new is shown above Home, as once after an update
+///     MIND_SETUP=1                   Setup comes up before a conversation, whatever is ready
+///     MIND_SETUP=0                   Setup never comes up by itself, whatever is missing: for checks of
+///                                        what is behind it. Neither is remembered
+///     MIND_CHOICES=none              no choice is read from the device or written to it: the run begins
+///                                        with those of a new install, and what is chosen in it is
+///                                        forgotten: for checks that choose
 ///
 /// For trying the voice on an iPhone with nobody there to speak:
 ///
@@ -84,6 +90,10 @@ struct Launch: Sendable {
     var start: Bool?
     /// Whether what is new is shown above Home in this run, whatever has been seen.
     var news = false
+    /// Whether Setup comes up before a conversation, whatever is ready. Nil leaves it to what is ready.
+    var setup: Bool?
+    /// Whether the choices of this run are its own: none is read from the device, and none is left on it.
+    var forgetsChoices = false
     /// The app is only standing in as the host of its own unit tests.
     var isTesting = false
 
@@ -149,6 +159,8 @@ struct Launch: Sendable {
         library = environment["MIND_LIBRARY"].flatMap(Keeping.init(rawValue:)) ?? .device
         start = environment["MIND_START"].flatMap { ["1": true, "0": false][$0] }
         news = environment["MIND_NEWS"] == "1"
+        setup = environment["MIND_SETUP"].flatMap { ["1": true, "0": false][$0] }
+        forgetsChoices = environment["MIND_CHOICES"] == "none"
         listens = environment["MIND_LISTEN"] == "1"
         traces = environment["MIND_TRACE"] == "1"
         isTesting = environment["XCTestConfigurationFilePath"] != nil || environment["XCTestBundlePath"] != nil

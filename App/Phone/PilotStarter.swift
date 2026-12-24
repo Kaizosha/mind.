@@ -15,11 +15,31 @@ enum PilotStarter {
     }
 
     /// Whether this build can open the Pilot's app by itself.
-    static var canOpen: Bool {
+    nonisolated static var canOpen: Bool {
         #if DEBUG && !targetEnvironment(simulator)
         true
         #else
         false
+        #endif
+    }
+
+    /// How the Pilot comes to be running.
+    enum Way: Sendable {
+        /// A simulator's Pilot is a test that the Mac holds up.
+        case mac
+        /// mind. opens the Pilot's app itself.
+        case mind
+        /// The person opens the Pilot's app from the Home Screen.
+        case person
+    }
+
+    /// How it comes to be running in this build. What is said about starting it goes by this, so that
+    /// nobody is sent to a button their build does not have.
+    nonisolated static var way: Way {
+        #if targetEnvironment(simulator)
+        .mac
+        #else
+        canOpen ? .mind : .person
         #endif
     }
 

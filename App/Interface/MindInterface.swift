@@ -5,8 +5,8 @@ import UIKit
 
 /// Builds mind. from the shared Kaizōsha interface and keeps it current. The opening plays each time: the
 /// mark on the app's icon, which is the app's own (OpeningView). The first time, the kit's mark and Start
-/// follow it. Once Start has been passed, the opening gives way to Home, and the conversation and
-/// Preferences stand above Home in sheets.
+/// follow it, and Start leads on by way of Setup. Once Start has been passed, the opening gives way to
+/// Home, and the conversation, Setup and Preferences stand above Home in sheets.
 @MainActor
 final class MindInterface {
     /// What a touch held on the app's icon can ask for. The names are the ones in Info.plist.
@@ -143,14 +143,13 @@ final class MindInterface {
         }
     }
 
-    /// Start's wide action. Start is passed for good, Home takes the screen, and a new conversation opens
-    /// above it with the microphone on.
+    /// Start's wide action. Start is passed for good and Home takes the screen. Setup rises above it, as it
+    /// does until it has been seen, and leads on to a new conversation with the microphone on.
     private func passStart() {
         guard step == .start else { return }
         Startup.passStart(hub.launch, version: AppContent.installedVersion)
         whenHome { interface in
-            interface.stage.show(.session)
-            interface.hub.openMicrophone()
+            interface.stage.speak(interface.hub)
         }
     }
 
@@ -237,11 +236,7 @@ final class MindInterface {
             let hub = interface.hub
             switch action {
             case .speak:
-                if !hub.isLive {
-                    hub.startOver()
-                }
-                interface.stage.show(.session)
-                hub.openMicrophone()
+                interface.stage.speak(hub)
             case .compose:
                 // Work that is under way is not stopped from outside the app: the conversation it is in opens.
                 if !hub.agent.isWorking {

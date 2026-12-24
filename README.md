@@ -44,14 +44,14 @@ Scripts/pilot start phone             # the iPhone paired with this Mac
 Scripts/pilot try                     # one harmless task with a stand-in for the model: no key needed
 ```
 
-Then choose a model in the app, under Preferences, Model, and tap Speak. On an iPhone the Mac is needed again only after the phone has been restarted, or to install a new build. [Docs/PILOT.md](Docs/PILOT.md) says why.
+Then tap Speak. The first time, Setup comes up: choose a model there, allow the microphone, and see whether the Pilot is running. On an iPhone the Mac is needed again only after the phone has been restarted, or to install a new build. [Docs/PILOT.md](Docs/PILOT.md) says why.
 
 ## Where things are
 
 | Folder | What is in it |
 |---|---|
 | `App/` | The app. `AppContent.swift` holds the words of the kit's screens, `Hub.swift` joins the parts. |
-| `App/Interface/` | Start and Preferences from the kit, Home, the conversation above it, and the app's own Preferences pages. |
+| `App/Interface/` | Start and Preferences from the kit, Home, the conversation above it, Setup, and the app's own Preferences pages. |
 | `App/Library/` | The conversations that are kept: the store, how they stand on Home, and sharing one. |
 | `App/Brain/` | The agent's loop, the three engines (Claude, a server, Apple), and what the model is told. |
 | `App/Phone/` | The Operator, the tools the model is given, and the client that talks to the Pilot. |

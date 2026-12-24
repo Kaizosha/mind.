@@ -188,22 +188,43 @@ final class Preferences {
         var errorDescription: String? { message }
     }
 
-    /// The model to talk to, as the choices and the stored key make it.
-    func engine(key: (Provider) -> String = { Keychain.read($0.keyName) }) throws -> any Engine {
+    /// Whether the model that was chosen has what it takes to be asked, and what it lacks when it has not.
+    /// - Parameters:
+    ///   - hasKey: Whether a key is kept for a provider.
+    ///   - apple: Why the model on the device cannot be used. Asked only when that is the model chosen.
+    func modelReadiness(
+        hasKey: (Provider) -> Bool = { !Keychain.read($0.keyName).isEmpty },
+        apple: () -> String? = { AppleEngine.trouble }
+    ) -> Readiness.Model {
         switch provider {
         case .claude:
-            let secret = key(.claude)
-            guard !secret.isEmpty else {
-                throw NotReady(message: "mind. needs a Claude API key. Add one in Preferences, under Model, or choose a model that runs on this \(Device.name) there.")
-            }
-            return AnthropicEngine(key: secret, model: claudeModel, effort: speed.effort, sees: pictures)
+            return hasKey(.claude) ? .ready : .needsKey
         case .compatible:
-            let address = compatibleBase.trimmed
-            guard let base = URL(string: address), base.scheme != nil, base.host != nil else {
-                throw NotReady(message: "The server address in Preferences, under Model, is not a web address.")
-            }
-            guard !compatibleModel.trimmed.isEmpty else {
-                throw NotReady(message: "Choose a model for the server in Preferences, under Model.")
+            guard serverAddress != nil else { return .needsAddress }
+            return compatibleModel.trimmed.isEmpty ? .needsName : .ready
+        case .apple:
+            return apple().map(Readiness.Model.unavailable) ?? .ready
+        }
+    }
+
+    /// The server's address, when what is written for it is a web address.
+    private var serverAddress: URL? {
+        guard let base = URL(string: compatibleBase.trimmed), base.scheme != nil, base.host != nil else { return nil }
+        return base
+    }
+
+    /// The model to talk to, as the choices and the stored key make it.
+    func engine(key: (Provider) -> String = { Keychain.read($0.keyName) }) throws -> any Engine {
+        if let trouble = modelReadiness(hasKey: { !key($0).isEmpty }).trouble {
+            throw NotReady(message: trouble)
+        }
+        switch provider {
+        case .claude:
+            return AnthropicEngine(key: key(.claude), model: claudeModel, effort: speed.effort, sees: pictures)
+        case .compatible:
+            guard let base = serverAddress else {
+                // Not reached: without an address the model is not ready.
+                throw NotReady(message: Readiness.Model.needsAddress.trouble ?? "")
             }
             return ChatEngine(
                 base: base,
@@ -213,10 +234,16 @@ final class Preferences {
                 effort: compatibleTakesEffort ? speed.effort : nil
             )
         case .apple:
-            if let trouble = AppleEngine.trouble {
-                throw NotReady(message: trouble)
-            }
             return AppleEngine()
         }
     }
+
+    /// Where the choices of a run that is to leave nothing behind are kept: emptied when first asked for,
+    /// so such a run begins as a new install does.
+    static let scratch: UserDefaults = {
+        let name = "org.kaizosha.mind.choices.trial"
+        guard let store = UserDefaults(suiteName: name) else { return .standard }
+        store.removePersistentDomain(forName: name)
+        return store
+    }()
 }

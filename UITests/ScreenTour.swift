@@ -29,7 +29,10 @@ final class ScreenTour: XCTestCase {
     /// Nothing is heard, said or sent, and nothing is read from the simulator or left on it.
     private func launched(_ environment: [String: String]) -> XCUIApplication {
         let app = XCUIApplication()
-        let quiet = ["MIND_VOICE": "0", "MIND_SPEAKS": "0", "MIND_SOUNDS": "0", "MIND_PROVIDER": "compatible", "MIND_BASE": "nowhere", "MIND_LIBRARY": "none", "MIND_START": "0"]
+        let quiet = [
+            "MIND_VOICE": "0", "MIND_SPEAKS": "0", "MIND_SOUNDS": "0", "MIND_PROVIDER": "compatible", "MIND_BASE": "nowhere",
+            "MIND_LIBRARY": "none", "MIND_CHOICES": "none", "MIND_START": "0", "MIND_SETUP": "0",
+        ]
         app.launchEnvironment = environment.merging(quiet) { given, _ in given }
         app.launch()
         return app
@@ -141,5 +144,19 @@ final class ScreenTour: XCTestCase {
         keep("24-approval")
         element("approval.refuse").tap()
         keep("25-refused")
+
+        // Setup, as the first tap on Speak finds it on a new install, and as it stands with a model.
+        app = launched(["MIND_START": "1", "MIND_SETUP": "", "MIND_PROVIDER": "claude"])
+        XCTAssertTrue(element("start.primary").waitForExistence(timeout: 30))
+        element("start.primary").tap()
+        XCTAssertTrue(element("setup.close").waitForExistence(timeout: 10))
+        keep("26-setup")
+        app.swipeUp()
+        keep("27-setup-more")
+        app = launched(["MIND_SETUP": "1", "MIND_BASE": "http://127.0.0.1:9/v1", "MIND_MODEL": "none"])
+        XCTAssertTrue(element("home.speak").waitForExistence(timeout: 30))
+        element("home.speak").tap()
+        XCTAssertTrue(element("setup.continue").waitForExistence(timeout: 10))
+        keep("28-setup-ready")
     }
 }

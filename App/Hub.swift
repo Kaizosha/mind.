@@ -82,7 +82,11 @@ final class Hub {
     ///   device, or nowhere for a check.
     init(launch: Launch = .current, library: Library? = nil) {
         self.launch = launch
-        let preferences = Preferences(overrides: launch.overrides, keeping: launch.keepsChoices)
+        let preferences = Preferences(
+            store: launch.forgetsChoices ? Preferences.scratch : .standard,
+            overrides: launch.overrides,
+            keeping: launch.keepsChoices
+        )
         self.preferences = preferences
         if let library {
             self.library = library
@@ -703,6 +707,42 @@ final class Hub {
     /// Whether the person has already allowed both things that listening takes.
     private static var mayListen: Bool {
         SFSpeechRecognizer.authorizationStatus() == .authorized && AVAudioApplication.shared.recordPermission == .granted
+    }
+
+    // MARK: Being ready
+
+    /// What it has of what it takes to be asked anything, read afresh each time.
+    var readiness: Readiness {
+        Readiness(
+            model: preferences.modelReadiness(),
+            voice: Readiness.Voice(
+                speech: SFSpeechRecognizer.authorizationStatus(),
+                microphone: AVAudioApplication.shared.recordPermission,
+                opens: launch.voice,
+                pretends: launch.pretends
+            )
+        )
+    }
+
+    /// Whether Setup comes before what the person set out to do: while something it takes is missing, and
+    /// whatever is ready until it has been seen.
+    func setsUpFirst(for purpose: Readiness.Purpose) -> Bool {
+        readiness.setsUpFirst(for: purpose, first: Startup.owesSetup(launch), told: launch.setup)
+    }
+
+    /// Setup is on the screen. From here on it comes up by itself only while something is missing.
+    func sawSetup() {
+        Startup.sawSetup(launch)
+    }
+
+    /// Asks iOS for speech recognition and then the microphone, as opening the microphone would, and
+    /// opens nothing. iOS asks the person once. After that this only reads what they said.
+    @discardableResult
+    func allowListening() async -> Readiness.Voice {
+        guard launch.voice, !launch.pretends else { return readiness.voice }
+        _ = await Listener.allowed()
+        voiceLog("asked for leave to listen; " + Self.permissions)
+        return readiness.voice
     }
 
     /// Opens the microphone, or wakes it when it is open and resting. It never closes it.

@@ -12,7 +12,13 @@ struct PilotUnreachable: LocalizedError, Equatable {
     var detail: String
 
     var errorDescription: String? {
-        "The Pilot is not running on this \(Device.name), so mind. has no hands. Ask again with the app in front, and it starts the Pilot itself. (\(detail))"
+        let next: String
+        switch PilotStarter.way {
+        case .mac: next = "In the simulator it is started from the Mac, with Scripts/pilot start."
+        case .mind: next = "Ask again with the app in front, and it starts the Pilot itself."
+        case .person: next = "Open mindPilot-Runner from the Home Screen, and ask again when mind. is back in front."
+        }
+        return "The Pilot is not running on this \(Device.name), so mind. has no hands. \(next) (\(detail))"
     }
 }
 

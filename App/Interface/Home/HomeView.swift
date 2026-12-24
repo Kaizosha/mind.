@@ -54,6 +54,15 @@ struct HomeView: View {
         .interfaceSheet(isPresented: showing(.news), onDismiss: newsClosed) {
             InterfaceScreen { AppContent.newsScreen() }
         }
+        .interfaceSheet(isPresented: showing(.setup), onDismiss: setupClosed) {
+            InterfaceScreen {
+                SetupPage(hub: hub) { _ in
+                    // What was chosen here is taken up before anything is asked with it.
+                    hub.adoptChoices()
+                    stage.confirmSetup()
+                }
+            }
+        }
         .interfaceNameSheet(isPresented: $showsRename) {
             subject.map { TalkSheets.rename($0, in: hub.library, prefix: "home") }
         }
@@ -258,6 +267,12 @@ struct HomeView: View {
         stage.closed()
     }
 
+    /// Setup has gone: on to what the person set out to do, or back to Home.
+    private func setupClosed() {
+        hub.adoptChoices()
+        stage.setupClosed()
+    }
+
     /// What is new has been shown, and is not shown again for this version.
     private func newsClosed() {
         if !hub.launch.news {
@@ -267,13 +282,10 @@ struct HomeView: View {
     }
 
     /// The wide action: into the conversation with the microphone on. With a session or work under way
-    /// it goes back to that. Otherwise it begins a new conversation.
+    /// it goes back to that. Otherwise it begins a new conversation. Setup comes first while something
+    /// that speaking takes is missing.
     private func speak() {
-        if !hub.isLive {
-            hub.startOver()
-        }
-        stage.show(.session)
-        hub.openMicrophone()
+        stage.speak(hub)
     }
 
     /// A new conversation, to type in. Work under way in another is asked about first: this stops it.
@@ -297,13 +309,21 @@ struct HomeView: View {
         showsStop = true
     }
 
-    /// One of the things to try, from Home before anything is kept.
+    /// One of the things to try, from Home before anything is kept. Setup comes first while there is no
+    /// model to ask.
     private func begin(_ idea: String) {
-        if !hub.agent.isWorking {
-            hub.startOver()
+        let ask: @MainActor () -> Void = {
+            if !hub.agent.isWorking {
+                hub.startOver()
+            }
+            stage.show(.session)
+            hub.ask(idea)
         }
-        stage.show(.session)
-        hub.ask(idea)
+        if hub.setsUpFirst(for: .type) {
+            stage.setUp(then: ask)
+        } else {
+            ask()
+        }
     }
 }
 

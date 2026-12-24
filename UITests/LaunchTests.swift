@@ -20,8 +20,12 @@ final class LaunchTests: XCTestCase {
         app.launchEnvironment["MIND_PROVIDER"] = "compatible"
         app.launchEnvironment["MIND_BASE"] = "nowhere"
         // Nothing is read from the simulator and nothing is left on it: Home begins empty each time, and
-        // arranged as on a new install.
+        // arranged as on a new install, and the choices are a new install's too.
         app.launchEnvironment["MIND_LIBRARY"] = "none"
+        app.launchEnvironment["MIND_CHOICES"] = "none"
+        // Setup is passed over, as it is once there is a model: what is behind it is what most of these
+        // check. The checks of Setup itself let it come up.
+        app.launchEnvironment["MIND_SETUP"] = "0"
     }
 
     override func tearDown() async throws {
@@ -76,6 +80,22 @@ final class LaunchTests: XCTestCase {
         return XCTWaiter().wait(for: [leaves], timeout: seconds) == .completed
     }
 
+    /// Lets Setup come up as it does for a person: while something is missing, and once whatever is ready.
+    /// The choices of these runs are their own, so each begins as a new install does, with Setup unseen.
+    private static let withSetup = ["MIND_SETUP": ""]
+
+    /// A model the app takes for ready: a server with an address and a name. Nothing is asked of it by
+    /// the checks that use it, and nothing answers there if something were.
+    private static let aModel = ["MIND_BASE": "http://127.0.0.1:9/v1", "MIND_MODEL": "none"]
+
+    /// Writes over what a field holds.
+    private func write(_ words: String, in field: XCUIElement) {
+        field.tap()
+        // An empty field gives its prompt for its value: deleting that many letters from nothing does nothing.
+        let held = (field.value as? String) ?? ""
+        field.typeText(String(repeating: XCUIKeyboardKey.delete.rawValue, count: held.count) + words)
+    }
+
     // MARK: The kit's rules
 
     func testOpeningShowsTheMarkAboveStart() {
@@ -122,7 +142,106 @@ final class LaunchTests: XCTestCase {
 
     // MARK: From Start to Home
 
-    /// Start is shown once. Its wide action leads on to Home, and into a conversation above it.
+    /// The first time, Start leads on to Setup. With no model it says what is missing and has nothing
+    /// that leads on. Closed, it leaves Home, and Start does not come back.
+    func testStartLeadsOnToSetup() {
+        launch(start: true, Self.withSetup)
+        XCTAssertTrue(element("start.primary").waitForExistence(timeout: Self.patience))
+        element("start.primary").tap()
+        XCTAssertTrue(element("setup.close").waitForExistence(timeout: 10))
+        for name in ["setup.provider", "setup.serverAddress", "setup.serverModel", "setup.microphone", "setup.pilot"] {
+            XCTAssertTrue(element(name).exists, name)
+        }
+        XCTAssertEqual(element("setup.microphone").value as? String, "Off for This Run")
+        XCTAssertFalse(element("setup.continue").exists, "Nothing leads on while there is no model.")
+        XCTAssertFalse(element("session.close").exists)
+        XCTAssertFalse(element("start.primary").exists)
+        element("setup.close").tap()
+        XCTAssertTrue(element("home.speak").waitForExistence(timeout: 5))
+        XCTAssertTrue(element("home.idea.0").exists)
+        XCTAssertFalse(element("start.primary").exists, "Start does not come back.")
+    }
+
+    /// With a model, Setup leads on to the conversation the person was on the way to. After that it is
+    /// not in the way again.
+    func testSetupLeadsOnToTheConversation() {
+        launch(start: true, Self.aModel.merging(Self.withSetup) { $1 })
+        let marked = app.windows.matching(NSPredicate(format: "identifier BEGINSWITH %@", "mind.key."))
+        XCTAssertTrue(element("start.primary").waitForExistence(timeout: Self.patience))
+        element("start.primary").tap()
+        XCTAssertTrue(element("setup.continue").waitForExistence(timeout: 10), "The first time it comes whatever is ready.")
+        XCTAssertEqual(marked.count, 1, "The Pilot's mark is readable under Setup.")
+        element("setup.continue").tap()
+        XCTAssertTrue(element("session.close").waitForExistence(timeout: 10))
+        XCTAssertTrue(element("session.idea.0").exists)
+        XCTAssertFalse(element("setup.close").exists)
+        element("session.close").tap()
+        XCTAssertTrue(element("home.speak").waitForExistence(timeout: 5))
+        element("home.speak").tap()
+        XCTAssertTrue(element("session.close").waitForExistence(timeout: 5), "With a model, Speak goes straight on.")
+        XCTAssertFalse(element("setup.close").exists)
+    }
+
+    /// Whoever passed Start before there was a Setup is shown it once all the same, with everything
+    /// ready. Closed without going on, it leaves Home, and is not in the way again.
+    func testSetupComesOnceByItself() {
+        openHome(Self.aModel.merging(Self.withSetup) { $1 })
+        element("home.speak").tap()
+        XCTAssertTrue(element("setup.continue").waitForExistence(timeout: 10))
+        XCTAssertFalse(element("session.close").exists)
+        element("setup.close").tap()
+        XCTAssertTrue(element("home.speak").waitForExistence(timeout: 5))
+        XCTAssertFalse(element("session.close").exists, "Closed, Setup leads nowhere.")
+        element("home.speak").tap()
+        XCTAssertTrue(element("session.close").waitForExistence(timeout: 10))
+        XCTAssertFalse(element("setup.close").exists)
+    }
+
+    /// Speak waits while there is no model: Setup comes up in place of the conversation. What the model
+    /// takes is typed there, the button that leads on appears, and it leads to the conversation.
+    func testSpeakWaitsForAModel() {
+        openHome(Self.withSetup)
+        element("home.speak").tap()
+        XCTAssertTrue(element("setup.serverAddress").waitForExistence(timeout: 5))
+        XCTAssertFalse(element("setup.continue").exists)
+        XCTAssertFalse(element("session.close").exists)
+        write("http://127.0.0.1:9/v1", in: element("setup.serverAddress"))
+        XCTAssertFalse(element("setup.continue").exists, "An address is not yet a model.")
+        write("none", in: element("setup.serverModel"))
+        XCTAssertTrue(element("setup.continue").waitForExistence(timeout: 5))
+        element("setup.continue").tap()
+        XCTAssertTrue(element("session.close").waitForExistence(timeout: 10))
+        XCTAssertTrue(element("session.field").exists)
+        XCTAssertFalse(element("setup.close").exists)
+    }
+
+    /// What is typed waits too. Setup comes up above the conversation; closed, it leaves what was typed
+    /// where it was, and gone on from, it asks it.
+    func testWhatIsTypedWaitsForAModel() {
+        openHome(Self.withSetup)
+        element("home.new").tap()
+        let field = element("session.field")
+        XCTAssertTrue(field.waitForExistence(timeout: 5))
+        field.tap()
+        field.typeText("What time is it?")
+        element("session.action").tap()
+        XCTAssertTrue(element("setup.close").waitForExistence(timeout: 5))
+        element("setup.close").tap()
+        XCTAssertTrue(element("session.close").waitForExistence(timeout: 5))
+        XCTAssertFalse(said("“What time is it?”").exists, "Nothing was asked.")
+        XCTAssertEqual(field.value as? String, "What time is it?")
+
+        element("session.action").tap()
+        XCTAssertTrue(element("setup.serverAddress").waitForExistence(timeout: 5))
+        write("http://127.0.0.1:9/v1", in: element("setup.serverAddress"))
+        write("none", in: element("setup.serverModel"))
+        XCTAssertTrue(element("setup.continue").waitForExistence(timeout: 5))
+        element("setup.continue").tap()
+        XCTAssertTrue(said("“What time is it?”").waitForExistence(timeout: 10), "Gone on from, Setup asks what was typed.")
+        XCTAssertFalse(element("setup.close").exists)
+    }
+
+    /// Setup passed over, Start's wide action leads on to Home, and into a conversation above it.
     func testStartLeadsOnToHome() {
         launch(start: true)
         XCTAssertTrue(element("start.primary").waitForExistence(timeout: Self.patience))
@@ -340,6 +459,7 @@ final class LaunchTests: XCTestCase {
             ("preferences.voice", "voice.keepsListening"),
             ("preferences.care", "care.confirms"),
             ("preferences.conversations", "conversations.keeps"),
+            ("preferences.setup", "setup.provider"),
             ("preferences.pilot", "pilot.status"),
         ]
         for (row, control) in pages {

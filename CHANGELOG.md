@@ -1,5 +1,16 @@
 # Changelog
 
+## 1.0 (5)
+
+- Setup. The first tap on Speak leads through what mind. takes to get ready: the model that does the thinking, with the key, the address or the name it needs and a way to get a key; the microphone, with a button that has iOS ask for it; and the Pilot, with whether it is running and how it is started. The line under its title says what is still missing. Once there is a model, a tick in its bar leads on to the conversation.
+- It comes up once after this update too, for whoever passed Start before there was a Setup. After that it is in the way only while something is missing.
+- Speak and Send wait behind Setup while there is no model to ask. Before, the conversation opened and said so afterwards. What was typed stays in the field, and is asked when Setup is gone on from.
+- A microphone that was refused brings Setup up when Speak is tapped, with the way into the Settings app, which is the only thing that can allow it again. Typing takes no microphone.
+- Setup is in Preferences, under Get Help, where its row says how things stand.
+- Get an API Key, beside the field for Claude's key, opens the page where one is made.
+- How to Use says how to start, and what it takes before anything can be asked.
+- With no Pilot, mind. says how it is started in the build at hand. A build from TestFlight used to send you to Preferences for a button it does not have; now it says to open mindPilot-Runner from the Home Screen, and that a Mac puts it there.
+
 ## 1.0 (4)
 
 - 1.0 (3) reached no one. Apple refused it as it was uploaded: what Shortcuts shows for Talk to mind. and Ask mind. said "on this iPhone", and those words may not name a device. They no longer do. Everything listed under 1.0 (3) comes with this build.

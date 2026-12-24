@@ -7,6 +7,8 @@ struct Dock: View {
     @Environment(Hub.self) private var hub
     /// Brings back the question about a step that is waiting to be allowed.
     var review: () -> Void
+    /// Does something once mind. is ready for it: Setup comes first while it is not.
+    var ready: (Readiness.Purpose, @escaping () -> Void) -> Void
 
     var body: some View {
         VStack(spacing: InterfaceLayout.rowSpacing) {
@@ -35,7 +37,7 @@ struct Dock: View {
                     }
                 }
             }
-            Composer()
+            Composer(ready: ready)
         }
         .padding(.horizontal, InterfaceLayout.groupedContentInset)
         .padding(.vertical, 8)
@@ -74,6 +76,8 @@ struct Dock: View {
 private struct Composer: View {
     @Environment(Hub.self) private var hub
     @FocusState private var typing: Bool
+    /// Does something once mind. is ready for it: Setup comes first while it is not.
+    var ready: (Readiness.Purpose, @escaping () -> Void) -> Void
 
     var body: some View {
         @Bindable var hub = hub
@@ -187,13 +191,19 @@ private struct Composer: View {
     private func act() {
         if sends {
             send()
-        } else {
-            typing = false
+            return
+        }
+        typing = false
+        if hub.listener.isListening {
+            // Waking it and turning it off take no setting up.
             hub.toggleListening()
+        } else {
+            ready(.speak) { hub.toggleListening() }
         }
     }
 
+    /// What is typed stays in the field until it is asked, so it is still there after Setup.
     private func send() {
-        hub.submit()
+        ready(.type) { hub.submit() }
     }
 }

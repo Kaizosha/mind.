@@ -130,6 +130,8 @@ enum AppContent {
                 ]),
                 .init(title: "Get Help", rows: [
                     .help(help),
+                    .page(title: "Setup", value: hub.readiness.summary, identifier: "preferences.setup") { SetupPage(hub: hub) }
+                        .keywords("start begin first ready allow microphone speech model api key pilot"),
                     .page(title: "The Pilot", identifier: "preferences.pilot") { PilotPage(hub: hub) }
                         .keywords("hands tap screen start mac restart"),
                 ]),
@@ -184,7 +186,12 @@ enum AppContent {
                 .init(
                     id: "start",
                     question: "How do I start?",
-                    answer: "Tap Speak and say what you want, such as “Set a timer for ten minutes” or “What is on my calendar today?” \(name) opens the app it needs and works it for you, a tap at a time, then tells you what it found or did. To type instead, tap New Conversation at the top of Home: the field is beneath the conversation."
+                    answer: "Tap Speak. The first time, Setup comes up: choose the model that does the thinking, allow the microphone, and see whether the Pilot is running. Then say what you want, such as “Set a timer for ten minutes” or “What is on my calendar today?” \(name) opens the app it needs and works it for you, a tap at a time, then tells you what it found or did. To type instead, tap New Conversation at the top of Home: the field is beneath the conversation."
+                ),
+                .init(
+                    id: "setup",
+                    question: "What does it take before I can ask?",
+                    answer: "A model to think with, which is the one thing nothing can be asked without. The microphone and speech recognition, to speak: typing takes neither. And the Pilot, to work other apps: without it \(name) answers what you ask. Setup shows which of these are ready and leads to the rest. It comes up when Speak or Send finds something missing, and it is in Preferences, under Get Help."
                 ),
                 .init(
                     id: "pilot",
@@ -291,6 +298,7 @@ enum AppContent {
             .init(version: "1.0", sections: [
                 .init(title: "First Release", features: [
                     .init(id: "works", title: "Works Your \(Device.name)", detail: "Say or type what you want. It opens the apps it needs, reads the screen, taps, types and scrolls, and tells you what it found or did."),
+                    .init(id: "setup", title: "Setup", detail: "The first tap on Speak leads through Setup: a model to think with, the microphone, and the Pilot, each with how it stands and the way to put it right. It comes back when something is missing, and it is in Preferences, under Get Help."),
                     .init(id: "home", title: "Home", detail: "Every conversation is kept on this \(Device.name), under the day it was last used. Open one to go on from where it stopped, search them all, and pin, rename, share or delete any."),
                     .init(id: "voice", title: "A Microphone That Stays Open", detail: "One tap opens it. Add to a task while it runs, talk over an answer, say “stop”. After a quiet spell it rests until it hears “mind”."),
                     .init(id: "models", title: "Your Choice of Model", detail: "Claude with your own API key, any server that speaks OpenAI’s chat completions, or a model that runs on this \(Device.name)."),

@@ -10,6 +10,9 @@ struct SessionView: View {
     @State private var showsApproval = false
     @State private var showsRename = false
     @State private var showsDelete = false
+    @State private var showsSetup = false
+    /// What the person set out to do when Setup came up.
+    @State private var waiting = Waiting()
     /// The step being asked about, kept while its sheet closes.
     @State private var asked: Approval?
 
@@ -17,14 +20,16 @@ struct SessionView: View {
         NavigationStack {
             Group {
                 if hub.agent.entries.isEmpty {
-                    Welcome(prefix: "session") { hub.ask($0) }
+                    Welcome(prefix: "session") { idea in
+                        ready(for: .type) { hub.ask(idea) }
+                    }
                 } else {
                     Transcript(entries: hub.agent.entries)
                 }
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity)
             .safeAreaInset(edge: .bottom, spacing: 0) {
-                Dock(review: { showsApproval = true })
+                Dock(review: { showsApproval = true }, ready: ready)
             }
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
@@ -45,6 +50,14 @@ struct SessionView: View {
         }
         .interfaceSheet(isPresented: $showsPreferences, onDismiss: preferencesClosed) {
             InterfaceScreen { AppContent.preferencesScreen(hub) }
+        }
+        .interfaceSheet(isPresented: $showsSetup, onDismiss: setupClosed) {
+            InterfaceScreen {
+                SetupPage(hub: hub) { page in
+                    waiting.confirmed = true
+                    page.dismissInterfaceSheet()
+                }
+            }
         }
         .interfaceNameSheet(isPresented: $showsRename) {
             kept.map { TalkSheets.rename($0, in: hub.library, prefix: "session") }
@@ -74,6 +87,8 @@ struct SessionView: View {
             if showsPreferences {
                 // One sheet at a time: Preferences closes, and its closing raises the question.
                 showsPreferences = false
+            } else if showsSetup {
+                showsSetup = false
             } else {
                 showsApproval = true
             }
@@ -126,12 +141,48 @@ struct SessionView: View {
         }
     }
 
+    /// Does something once mind. is ready for it. While it is not, Setup rises above the conversation,
+    /// and the thing is done when the person goes on from there.
+    private func ready(for purpose: Readiness.Purpose, then work: @escaping () -> Void) {
+        guard hub.setsUpFirst(for: purpose) else {
+            work()
+            return
+        }
+        waiting.work = work
+        waiting.confirmed = false
+        // The keyboard would stand in front of the sheet.
+        UIApplication.shared.sendAction(#selector(UIResponder.resignFirstResponder), to: nil, from: nil, for: nil)
+        showsSetup = true
+    }
+
+    /// Setup has gone. What waited for it is done if the person went on from it, and dropped if they closed it.
+    private func setupClosed() {
+        hub.adoptChoices()
+        let work = waiting.confirmed ? waiting.work : nil
+        waiting.work = nil
+        waiting.confirmed = false
+        if asking != nil {
+            // A step came to be asked about meanwhile. It comes first.
+            showsApproval = true
+        } else {
+            work?()
+        }
+    }
+
     /// Closed without an answer, by a swipe: that is a refusal. Allowing is only ever done by its button.
     private func approvalClosed() {
         if let asked, asking?.id == asked.id {
             hub.agent.decide(false)
         }
     }
+}
+
+/// What waits for Setup, above a conversation, to be gone on from. Kept apart from what the screen is drawn
+/// from: nothing is drawn again when it changes.
+@MainActor
+private final class Waiting {
+    var work: (() -> Void)?
+    var confirmed = false
 }
 
 /// The name in the bar. Its full stop is alive: it says what mind. is doing.

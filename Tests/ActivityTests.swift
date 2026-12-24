@@ -200,4 +200,45 @@ import Testing
         #expect(hub.isMuted)
         hub.endSession()
     }
+
+    /// What it has of what it takes is read from the run: a server with no address is no model to ask, and
+    /// a microphone that is acted out needs no one's leave. So Setup comes before anything is asked, unless
+    /// the run was told to pass it over.
+    @Test func itKnowsWhatItHasOfWhatItTakes() {
+        let hub = hub()
+        #expect(hub.readiness.model == .needsAddress)
+        #expect(hub.readiness.voice == .allowed)
+        #expect(hub.setsUpFirst(for: .speak))
+        #expect(hub.setsUpFirst(for: .type))
+
+        let told = Hub(launch: Launch(environment: [
+            "MIND_VOICE": "0", "MIND_SPEAKS": "0", "MIND_SOUNDS": "0", "MIND_SETUP": "0", "MIND_CHOICES": "none",
+            "MIND_PROVIDER": "compatible", "MIND_BASE": "nowhere", "XCTestBundlePath": "here",
+        ]))
+        #expect(told.readiness.model == .needsAddress)
+        #expect(told.readiness.voice == .off)
+        #expect(!told.setsUpFirst(for: .speak))
+        #expect(!told.setsUpFirst(for: .type))
+    }
+
+    /// With everything it takes, Setup still comes once, and not again after it has been seen. A run that
+    /// forgets its choices remembers that with them, and leaves the device's own alone.
+    @Test func setupComesOnceWhateverIsReady() {
+        let seen = "startup.sawSetup"
+        let before = UserDefaults.standard.object(forKey: seen) as? Bool
+        Preferences.scratch.removeObject(forKey: seen)
+        let hub = Hub(launch: Launch(environment: [
+            "MIND_VOICE": "0", "MIND_SPEAKS": "0", "MIND_SOUNDS": "0", "MIND_CHOICES": "none", "MIND_LIBRARY": "none",
+            "MIND_PROVIDER": "compatible", "MIND_BASE": "http://127.0.0.1:9/v1", "MIND_MODEL": "none", "XCTestBundlePath": "here",
+        ]))
+        #expect(hub.readiness.model == .ready)
+        #expect(!hub.readiness.stops(.speak))
+        #expect(hub.setsUpFirst(for: .speak))
+        #expect(hub.setsUpFirst(for: .type))
+        hub.sawSetup()
+        #expect(!hub.setsUpFirst(for: .speak))
+        #expect(!hub.setsUpFirst(for: .type))
+        #expect(UserDefaults.standard.object(forKey: seen) as? Bool == before)
+        Preferences.scratch.removeObject(forKey: seen)
+    }
 }

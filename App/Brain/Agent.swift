@@ -76,8 +76,21 @@ final class Agent {
     /// The parts of the last piece of work, in order.
     private(set) var laps: [Lap] = []
 
-    /// What the model is told of the screen when there is no Pilot to read it.
-    static let handless = "Screen: it cannot be read, because the Pilot is not running on this iPhone and mind could not start it. Nothing on the phone can be worked until it runs. The person can start it in Preferences, under The Pilot. After the iPhone has been restarted, the Pilot needs their Mac once."
+    /// What the model is told of the screen when there is no Pilot to read it. It says how the Pilot is
+    /// started in this build: the model passes that on, and must not send anyone to a button that is not there.
+    static func handless(_ way: PilotStarter.Way = PilotStarter.way) -> String {
+        let device = Device.name
+        let start: String
+        switch way {
+        case .mac:
+            start = "In a simulator it is started from the person's Mac, with Scripts/pilot start."
+        case .mind:
+            start = "mind tried to start it and could not. The person can try again with Start the Pilot, in Preferences under The Pilot. After the \(device) has been restarted, the Pilot needs their Mac once."
+        case .person:
+            start = "The Pilot is an app of its own, called mindPilot-Runner, which only the person's Mac can put on the \(device), and this build of mind cannot open it for them. If it is on the \(device), they start it by opening mindPilot-Runner from the Home Screen, and then ask again. If it is not there, or the \(device) has been restarted since it last ran, it needs their Mac once. Setup, in Preferences under Get Help, shows whether it is running."
+        }
+        return "Screen: it cannot be read, because the Pilot is not running on this \(device). Nothing on the \(device) can be worked until it runs. " + start
+    }
 
     private let hands: Operator
     private let setup: @MainActor () throws -> Setup
@@ -320,7 +333,7 @@ final class Agent {
                     screen = try? await hands.look()
                 }
                 // With no Pilot the model can still talk. It is told why it has no hands.
-                screen = screen ?? ScreenView(text: Self.handless, image: nil)
+                screen = screen ?? ScreenView(text: Self.handless(), image: nil)
             }
             lap("look", since: looked)
             if screen?.image != nil {
