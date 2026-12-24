@@ -30,6 +30,19 @@ The model iOS keeps on the iPhone. No key, no network, no cost, and what it read
 - `AppleBrief` cuts the work to its size: a shorter job, a shorter screen, and at most twenty steps.
 - It needs an iPhone that runs Apple Intelligence, with Apple Intelligence switched on. The Model page says which of those is missing.
 
+## An open model on the iPhone: not yet
+
+Open weights run on Apple silicon with MLX, and Apple's MLX Swift LM package (3.33.0 when this was written) would make the wiring small: its `MLXFoundationModels` puts an MLX model behind the same `LanguageModelSession` that `AppleEngine` already drives, and it has the Qwen 3.5 family that the small decision models of the Jev line are built on (`mlx-community/JevK5-chat-mlx-4bit`, 4.2 billion parameters in 2.4 GB; `chaoliangUNSW/Jev-Style-2B-Decision-v3-MLX`, 2.0 GB at 8 bits). Those answer typed questions, a yes or no, one of a list, a score, more than they hold a conversation.
+
+It is not built, because of where mind. is while it works. Such a model thinks on the GPU, inside the app, and iOS gives no GPU to an app that is not in front. mind. is not in front whenever it works another app. Measured on an iPhone Air with iOS 27.3.1, on 23 December 2026:
+
+- GPU work committed while the app is in front is done.
+- The same work one, five and fifteen seconds after another app comes in front is refused: `Insufficient Permission (to submit GPU work from background)`, `kIOGPUCommandBufferCallbackErrorBackgroundExecutionNotPermitted`.
+- `BGTaskScheduler.supportedResources` does not have `.gpu` on that iPhone, so a continued-processing task cannot ask for the GPU either.
+
+Apple Intelligence is not bound by this: the system runs that model in a process of its own, which is why it can think while mind. is behind another app.
+
+What would change it: an iPhone on which `BGTaskScheduler.supportedResources` has `.gpu` (the entitlement is `com.apple.developer.background-tasks.continued-processing.gpu`), with the work run as a continued-processing task. Then it is a fourth engine beside `AppleEngine`, its weights downloaded on the phone, and a decision model would suit the quick questions first: is this tap one to ask about, was that said to mind.
 ## What a model is sent
 
 For each step: the job, the conversation so far, and the screen as it is now. The screen is a line naming the app in front, a numbered list of what is on it, and a screenshot when Send Screenshots is on.
