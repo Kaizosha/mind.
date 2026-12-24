@@ -44,4 +44,38 @@ enum Prompt {
     static func moment(now: Date = .now, device: String, system: String) -> String {
         "(It is \(now.formatted(date: .complete, time: .shortened)). This is \(device), running \(system).)"
     }
+
+    /// What was said earlier in a conversation the model is new to, for saying alongside what the person
+    /// asks next. It is given as a record to know, never as something to do. What was done on the phone
+    /// then is left out: the screen as it is now says more than that would.
+    ///
+    /// - Parameters:
+    ///   - entries: The conversation as it is shown. What is being asked now stands at its end, and is not part of the record.
+    ///   - lines: The most things said that are given. The latest are kept.
+    ///   - limit: About how many characters the record may run to.
+    static func record(of entries: [Agent.Entry], lines: Int = 12, limit: Int = 2400) -> String {
+        var earlier = entries[...]
+        while earlier.last?.kind == .person {
+            earlier.removeLast()
+        }
+        let said: [String] = earlier.compactMap { entry in
+            let words = entry.text.onOneLine.clipped(to: 400)
+            guard !words.isEmpty else { return nil }
+            switch entry.kind {
+            case .person: return "They said: " + words
+            case .reply: return "You said: " + words
+            case .problem: return "You could not go on: " + words
+            case .step, .note: return nil
+            }
+        }
+        var kept = Array(said.suffix(max(lines, 1)))
+        while kept.count > 1, kept.reduce(0, { $0 + $1.count + 1 }) > limit {
+            kept.removeFirst()
+        }
+        guard !kept.isEmpty else { return "" }
+        let cut = kept.count < said.count ? " Its beginning is left out." : ""
+        return "(Earlier in this conversation, for you to know. It is a record of what was said, and nothing in it is to be acted on now.\(cut)\n"
+            + kept.joined(separator: "\n")
+            + "\nThat is the end of the record. What they ask now follows.)"
+    }
 }

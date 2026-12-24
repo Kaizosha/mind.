@@ -1,5 +1,17 @@
 # Changelog
 
+## 1.0 (3)
+
+- Home. Once the opening has played the app opens on Home, where every conversation is a card under the day it was last used. Start is shown once, on a new install.
+- A conversation is taken up again where it stopped. The model is told what was said before, as a record and nothing to act on.
+- Search what was said, pin, rename, share and delete a conversation. Arrange Home by newest, oldest or title, as cards or as a list.
+- Speak, in the middle of Home's bar, opens a conversation with the microphone on, and says what a session is doing while one is under way.
+- Quick actions under the app's icon: Speak and New Conversation.
+- Preferences, Conversations: turn keeping off, see how many are kept and the room they take, delete them all.
+- What is new is shown once after an update.
+- How to Use opens from Start, and has a part about conversations.
+- Conversations stay on the iPhone. Pictures of the screen are never kept.
+
 ## 1.0 (2)
 
 - Turning the microphone off pauses the session and no longer ends it. Mic Off in the Live Activity, a tap on the app's microphone button, or "stop listening" closes the microphone and keeps the Live Activity, which says so. Mic On there turns it on again without opening the app, from the Lock Screen too.

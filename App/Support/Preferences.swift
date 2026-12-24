@@ -83,6 +83,8 @@ final class Preferences {
     var voiceSounds: Bool { didSet { save(voiceSounds, "voiceSounds") } }
     /// Whether what it is doing is shown on the Lock Screen and in the Dynamic Island.
     var liveActivity: Bool { didSet { save(liveActivity, "liveActivity") } }
+    /// Whether what is asked and answered is kept on this device, to read again and to go on with.
+    var keepsConversations: Bool { didSet { save(keepsConversations, "keepsConversations") } }
 
     private let store: UserDefaults
 
@@ -121,6 +123,7 @@ final class Preferences {
         afterQuiet = Attention.AfterQuiet(rawValue: text("afterQuiet", "")) ?? .name
         voiceSounds = flag("voiceSounds", true)
         liveActivity = flag("liveActivity", true)
+        keepsConversations = flag("keepsConversations", true)
     }
 
     /// Puts every choice back to what it is on a new install. Keys in the keychain are left where they are.
@@ -143,6 +146,7 @@ final class Preferences {
         afterQuiet = fresh.afterQuiet
         voiceSounds = fresh.voiceSounds
         liveActivity = fresh.liveActivity
+        keepsConversations = fresh.keepsConversations
     }
 
     /// A Claude model's name as people write it: "claude-opus-5-6" is Claude Opus 5.6. A name that is not

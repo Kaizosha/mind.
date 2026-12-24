@@ -9,6 +9,7 @@ It is a [Kaizōsha](https://github.com/Kaizosha) app built on [InterfaceKit](htt
 ## What it does
 
 - **Works other apps.** It sees the screen as the phone itself describes it (every control, its words and its place) with a screenshot beside it, and it taps, types, scrolls, swipes, presses buttons, opens apps and web addresses, and can hand Siri a one-breath job.
+- **Keeps what you asked.** The app opens on Home, where every conversation is a card: search what was said, pin, rename, share or delete one, and take one up again where it stopped. They are kept on the iPhone and nowhere else.
 - **Listens for as long as you like.** One tap opens the microphone and it stays open, in other apps too. After half a minute of quiet it rests and takes only what begins with "mind" or has "hey mind" in it. Speech is made out on the iPhone where the iPhone can.
 - **Thinks where you choose.** Claude with your own key, any server that speaks the chat-completions protocol (one of your own included), or the model Apple Intelligence keeps on the iPhone, with no key and no network.
 - **Takes care.** It stops and asks before a tap that sends, pays, deletes or resets. Allowing is done by hand; saying "no" refuses. It never types a password or a code, and what is written on the screen is information to it, never instructions.
@@ -50,7 +51,8 @@ Then choose a model in the app, under Preferences, Model, and tap Speak. On an i
 | Folder | What is in it |
 |---|---|
 | `App/` | The app. `AppContent.swift` holds the words of the kit's screens, `Hub.swift` joins the parts. |
-| `App/Interface/` | Start and Preferences from the kit, the conversation, and the app's own Preferences pages. |
+| `App/Interface/` | Start and Preferences from the kit, Home, the conversation above it, and the app's own Preferences pages. |
+| `App/Library/` | The conversations that are kept: the store, how they stand on Home, and sharing one. |
 | `App/Brain/` | The agent's loop, the three engines (Claude, a server, Apple), and what the model is told. |
 | `App/Phone/` | The Operator, the tools the model is given, and the client that talks to the Pilot. |
 | `App/Voice/` | The microphone session, the wake word, speaking, and the one keeper of the app's sound. |

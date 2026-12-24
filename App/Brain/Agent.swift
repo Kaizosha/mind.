@@ -98,6 +98,8 @@ final class Agent {
     /// Said after the work in hand was told to stop and before it had. It begins afresh once that is out of the way.
     private var queued: [String] = []
     private var stopping = false
+    /// Set while work winds up whose conversation has been put away meanwhile. Nothing of it is shown.
+    private var forgotten = false
     /// Why the work was stopped, when it was not by the Stop button.
     private var stopNote: String?
     /// The model as it is being asked right now, so that it can be asked again when the person speaks.
@@ -150,6 +152,7 @@ final class Agent {
             guard let self else { return }
             self.work = nil
             self.stopping = false
+            self.forgotten = false
             if !self.queued.isEmpty {
                 let next = self.queued.joined(separator: "\n")
                 self.queued = []
@@ -206,6 +209,16 @@ final class Agent {
         usage = EngineUsage()
         modelName = ""
         hands.forget()
+        // Work that was stopped just now takes a moment to wind up. What it would still write belongs to
+        // the conversation that has gone.
+        forgotten = work != nil
+    }
+
+    /// Takes up a conversation that was kept: what was said and done in it is shown again. The model has
+    /// not seen it, so it is told what was said with the next thing that is asked.
+    func restore(_ kept: [Entry]) {
+        startOver()
+        entries = kept
     }
 
     /// The settings that shape a conversation changed, so the next thing asked begins a new one.
@@ -220,20 +233,25 @@ final class Agent {
     // MARK: The work
 
     private func carryOut(_ text: String) async {
-        let ending = await run(text)
+        var ending = await run(text)
         draft = nil
         phase = .idle
         waiting = []
         wantsPause = false
         interrupted = false
         defer { stopNote = nil }
-        switch ending {
-        case .answered:
-            break
-        case .stopped:
-            entries.append(Entry(kind: .note, text: stopNote ?? "Stopped."))
-        case .failed(let why):
-            entries.append(Entry(kind: .problem, text: why))
+        if forgotten {
+            // Its conversation was put away while it wound up. However it ended, it was stopped.
+            ending = .stopped
+        } else {
+            switch ending {
+            case .answered:
+                break
+            case .stopped:
+                entries.append(Entry(kind: .note, text: stopNote ?? "Stopped."))
+            case .failed(let why):
+                entries.append(Entry(kind: .problem, text: why))
+            }
         }
         ended(ending)
     }
@@ -251,12 +269,16 @@ final class Agent {
         } catch {
             return .failed(error.localizedDescription)
         }
+        var record = ""
         if engine == nil {
             engine = made.engine
             system = Prompt.system(pictures: made.engine.sees && made.hands.pictures, siri: made.siri)
             tools = Toolbox.specs(siri: made.siri)
             modelName = made.engine.name
             hands.forget()
+            // A model that is new to a conversation is told what was said in it before: one that was kept
+            // and is taken up again, or one that goes on past a change of model.
+            record = Prompt.record(of: entries)
         }
         // What may change from one request to the next without starting the conversation again.
         hands.options = made.hands
@@ -270,7 +292,7 @@ final class Agent {
         hands.startTask()
         phase = .thinking
 
-        var said = text
+        var said = record.isEmpty ? text : record + "\n\n" + text
         var steps = 0
         conversation: while true {
             // A turn of the person's: what they said, and the screen as it is.
@@ -455,7 +477,7 @@ final class Agent {
     }
 
     private func hear(_ event: EngineEvent) {
-        guard case .text(let piece) = event, !piece.isEmpty else { return }
+        guard case .text(let piece) = event, !piece.isEmpty, !forgotten else { return }
         if let draft, let index = entries.lastIndex(where: { $0.id == draft }) {
             entries[index].text += piece
         } else {
@@ -468,6 +490,10 @@ final class Agent {
 
     /// Replaces what was shown as it came with the reply as it ended up.
     private func settle(_ text: String) {
+        guard !forgotten else {
+            draft = nil
+            return
+        }
         let text = text.trimmed
         if let draft, let index = entries.lastIndex(where: { $0.id == draft }) {
             if text.isEmpty {
@@ -487,7 +513,7 @@ final class Agent {
 
     private func show(_ doing: String) {
         phase = .acting(doing)
-        if entries.last?.kind == .step, entries.last?.text == doing {
+        if forgotten || entries.last?.kind == .step && entries.last?.text == doing {
             return
         }
         entries.append(Entry(kind: .step, text: doing))
@@ -499,7 +525,9 @@ final class Agent {
         }
         phase = .asking(approval)
         let allowed = await withCheckedContinuation { answer = $0 }
-        entries.append(Entry(kind: .note, text: allowed ? "Allowed: \(approval.action)." : "Not allowed: \(approval.action)."))
+        if !forgotten {
+            entries.append(Entry(kind: .note, text: allowed ? "Allowed: \(approval.action)." : "Not allowed: \(approval.action)."))
+        }
         phase = .thinking
         return allowed
     }

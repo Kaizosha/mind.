@@ -11,38 +11,48 @@ enum AppContent {
     static let terms = KaizoshaBrand.terms
     static let privacy = KaizoshaBrand.privacy
 
-    // MARK: Start
-
-    static func start(action: StartContent.Action) -> StartContent {
-        StartContent(
-            headline: ["Speak", "Your", "mind."],
-            subtitle: "say it, and your \(Device.name.lowercased()) does it",
-            primaryAction: action,
-            secondaryAction: .init(symbol: "pencil.and.outline", title: "Preferences"),
-            byline: "\(name) by",
-            agreement: "By using \(name), you agree to:",
-            terms: .init(title: "Terms of Service", url: terms),
-            privacy: .init(title: "Privacy Policy", url: privacy)
-        )
+    /// The version of this build as people read it, such as 1.0.
+    static var installedVersion: String {
+        Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? ""
     }
 
-    /// Start's wide action. It opens the conversation with the microphone live, and says what the
-    /// microphone is doing now.
-    static func speakAction(_ hub: Hub) -> StartContent.Action {
-        let pilot = hub.pilot == nil ? "The Pilot is not running" : "The Pilot is ready"
+    // MARK: Start
+
+    /// Start is shown once. Its wide action leads on to Home and into a conversation, with the microphone on.
+    static let start = StartContent(
+        headline: ["Speak", "Your", "mind."],
+        subtitle: "say it, and your \(Device.name.lowercased()) does it",
+        primaryAction: .init(symbol: "waveform", title: "Speak"),
+        secondaryAction: .init(symbol: "questionmark", title: "How to Use"),
+        byline: "\(name) by",
+        agreement: "By using \(name), you agree to:",
+        terms: .init(title: "Terms of Service", url: terms),
+        privacy: .init(title: "Privacy Policy", url: privacy)
+    )
+
+    // MARK: Home
+
+    /// The wide action beneath Home. It leads into the conversation with the microphone on, and says what
+    /// the microphone and the work are doing now.
+    static func homeAction(_ hub: Hub) -> (symbol: String, title: String) {
         if hub.agent.isWorking {
-            return .init(symbol: "ellipsis", title: "Working", value: pilot)
+            return ("ellipsis", "Working")
         }
         if hub.listener.isListening {
-            return hub.listener.isResting
-                ? .init(symbol: "moon.zzz", title: "Resting", value: pilot)
-                : .init(symbol: "waveform", title: "Listening", value: pilot)
+            return hub.listener.isResting ? ("moon.zzz", "Resting") : ("waveform", "Listening")
         }
         if hub.isMuted {
             // The session is kept and its microphone is off. A tap turns it on again.
-            return .init(symbol: "mic.slash", title: "Paused", value: pilot)
+            return ("mic.slash", "Paused")
         }
-        return .init(symbol: "waveform", title: "Speak", value: pilot)
+        return ("waveform", "Speak")
+    }
+
+    /// What is new, as it is shown once after an update: App Version, with a button that leads on.
+    static func newsScreen() -> VersionViewController {
+        let screen = VersionViewController(content: version)
+        screen.onContinue = { $0.dismissInterfaceSheet() }
+        return screen
     }
 
     // MARK: Preferences
@@ -83,6 +93,9 @@ enum AppContent {
                     .page(title: "Care", value: choices.confirms ? "Asks First" : "Does Not Ask", identifier: "preferences.care") { CarePage(hub: hub) }
                         .keywords("ask before send pay delete volume buttons stop steps"),
                     .note("What it asks before doing, and how it is stopped."),
+                    .page(title: "Conversations", value: choices.keepsConversations ? "Kept" : "Not Kept", identifier: "preferences.conversations") { ConversationsPage(hub: hub) }
+                        .keywords("history home keep delete storage pinned"),
+                    .note("Whether what you ask is kept on this \(Device.name), and the way to delete it all."),
                     .toggle(
                         title: "Live Activity",
                         identifier: "preferences.liveActivity",
@@ -171,7 +184,7 @@ enum AppContent {
                 .init(
                     id: "start",
                     question: "How do I start?",
-                    answer: "Tap Speak and say what you want, such as “Set a timer for ten minutes” or “What is on my calendar today?” \(name) opens the app it needs and works it for you, a tap at a time, then tells you what it found or did. You can type instead: the field is beneath the conversation."
+                    answer: "Tap Speak and say what you want, such as “Set a timer for ten minutes” or “What is on my calendar today?” \(name) opens the app it needs and works it for you, a tap at a time, then tells you what it found or did. To type instead, tap New Conversation at the top of Home: the field is beneath the conversation."
                 ),
                 .init(
                     id: "pilot",
@@ -182,6 +195,28 @@ enum AppContent {
                     id: "model",
                     question: "Which model does the thinking?",
                     answer: "Choose one in Preferences, under Model. Claude is the most able and needs an API key from platform.claude.com. A server of your own can be anything that speaks OpenAI’s chat completions with tools, such as Ollama on a computer on your network. Apple Intelligence runs on this \(Device.name) with no key and no network. The models on the phone are far smaller: quick at short, plain tasks, and wrong more often on long ones."
+                ),
+            ]),
+            .init(title: "Conversations", topics: [
+                .init(
+                    id: "home",
+                    question: "Where is what I asked before?",
+                    answer: "On Home. Each conversation is kept there under the day it was last used, with what you asked and the last thing \(name) said. Tap one to read it again. Search finds a word in anything that was said, and the round button beneath Home puts them in another order, or in a list."
+                ),
+                .init(
+                    id: "resume",
+                    question: "Can I go on with an earlier conversation?",
+                    answer: "Yes. Open it and ask, by voice or by typing. \(name) is told what was said before, in words. It does not see the old screens again, so it looks at the \(Device.name) afresh."
+                ),
+                .init(
+                    id: "tidy",
+                    question: "How do I pin, rename, share or delete one?",
+                    answer: "Touch and hold it on Home, or open it and tap the button with three dots. A pinned conversation stays at the top. Sharing sends its words as plain text, to wherever you choose. Deleting cannot be undone."
+                ),
+                .init(
+                    id: "keeping",
+                    question: "Can I stop it keeping conversations?",
+                    answer: "Yes. In Preferences, under Conversations, turn Keep Conversations off, and nothing new is kept. The same page says how much is kept and deletes it all. Conversations are kept on this \(Device.name) only, and pictures of the screen are never kept."
                 ),
             ]),
             .init(title: "Talking", topics: [
@@ -215,7 +250,7 @@ enum AppContent {
                 .init(
                     id: "leaves",
                     question: "What leaves this \(Device.name)?",
-                    answer: "What you ask, and what is on the screen while it works, go to the model you chose: to Anthropic for Claude, to your own server for a compatible one, and nowhere for a model on this \(Device.name). An API key stays in this \(Device.name)’s keychain and goes only to the service it is for."
+                    answer: "What you ask, and what is on the screen while it works, go to the model you chose: to Anthropic for Claude, to your own server for a compatible one, and nowhere for a model on this \(Device.name). An API key stays in this \(Device.name)’s keychain and goes only to the service it is for. Conversations are kept on this \(Device.name) and nowhere else. When you go on with one, what was said in it goes to the model with what you ask."
                 ),
             ]),
             .init(title: "Shortcuts", topics: [
@@ -256,6 +291,7 @@ enum AppContent {
             .init(version: "1.0", sections: [
                 .init(title: "First Release", features: [
                     .init(id: "works", title: "Works Your \(Device.name)", detail: "Say or type what you want. It opens the apps it needs, reads the screen, taps, types and scrolls, and tells you what it found or did."),
+                    .init(id: "home", title: "Home", detail: "Every conversation is kept on this \(Device.name), under the day it was last used. Open one to go on from where it stopped, search them all, and pin, rename, share or delete any."),
                     .init(id: "voice", title: "A Microphone That Stays Open", detail: "One tap opens it. Add to a task while it runs, talk over an answer, say “stop”. After a quiet spell it rests until it hears “mind”."),
                     .init(id: "models", title: "Your Choice of Model", detail: "Claude with your own API key, any server that speaks OpenAI’s chat completions, or a model that runs on this \(Device.name)."),
                     .init(id: "care", title: "Asks First", detail: "It stops before anything that sends, pays, deletes or resets, and waits for you to allow it by hand."),

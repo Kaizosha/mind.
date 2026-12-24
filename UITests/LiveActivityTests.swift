@@ -24,8 +24,9 @@ final class LiveActivityTests: XCTestCase {
         app.launchEnvironment["MIND_SOUNDS"] = "0"
         app.launchEnvironment["MIND_PROVIDER"] = "compatible"
         app.launchEnvironment["MIND_BASE"] = "nowhere"
+        app.launchEnvironment["MIND_LIBRARY"] = "none"
         app.launch()
-        // The conversation is up and, as far as the screen knows, listening.
+        // The conversation is up above Home and, as far as the screen knows, listening.
         XCTAssertTrue(app.descendants(matching: .any)["session.heard"].waitForExistence(timeout: Self.patience))
     }
 

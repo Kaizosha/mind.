@@ -19,6 +19,13 @@ import Foundation
 ///                                        with nothing behind it: for checks of that screen. Debug builds only
 ///     MIND_KEEP_CHOICES=1            the choices given here are saved, as if made in Preferences: for
 ///                                        carrying choices over to a new install. Otherwise they last one run
+///     MIND_LIBRARY=none              no conversation is read from the device or written to it, and Home
+///                                        begins empty: for checks, which must not depend on what was kept
+///     MIND_LIBRARY=sample            Home shows conversations that were made up, and writes nothing:
+///                                        for pictures and checks of Home. Debug builds only
+///     MIND_START=1                   Start is shown, as on a new install, whatever was done before
+///     MIND_START=0                   Start is passed over, as after it. Neither is remembered
+///     MIND_NEWS=1                    what is new is shown above Home, as once after an update
 ///
 /// For trying the voice on an iPhone with nobody there to speak:
 ///
@@ -66,8 +73,24 @@ struct Launch: Sendable {
     var asks: (action: String, app: String)?
     /// How many seconds after its start the app leaves by itself.
     var quits: Double?
+    /// Where conversations are kept in this run.
+    var library = Keeping.device
+    /// Whether Start is shown, whatever was done before. Nil leaves it to what the app remembers.
+    var start: Bool?
+    /// Whether what is new is shown above Home in this run, whatever has been seen.
+    var news = false
     /// The app is only standing in as the host of its own unit tests.
     var isTesting = false
+
+    /// Where the conversations of one run are kept.
+    enum Keeping: String, Sendable {
+        /// On the device, as a person's are.
+        case device
+        /// Nowhere: they last as long as the app runs.
+        case none
+        /// Nowhere, and the run begins with conversations that were made up.
+        case sample
+    }
 
     static let current = Launch(environment: ProcessInfo.processInfo.environment)
 
@@ -117,6 +140,9 @@ struct Launch: Sendable {
             asks = (parts[0], parts.count > 1 ? parts[1] : "")
         }
         quits = environment["MIND_QUITS"].flatMap(Double.init).flatMap { $0 > 0 ? $0 : nil }
+        library = environment["MIND_LIBRARY"].flatMap(Keeping.init(rawValue:)) ?? .device
+        start = environment["MIND_START"].flatMap { ["1": true, "0": false][$0] }
+        news = environment["MIND_NEWS"] == "1"
         listens = environment["MIND_LISTEN"] == "1"
         traces = environment["MIND_TRACE"] == "1"
         isTesting = environment["XCTestConfigurationFilePath"] != nil || environment["XCTestBundlePath"] != nil

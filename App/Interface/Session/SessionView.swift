@@ -2,12 +2,14 @@ import InterfaceKit
 import SwiftUI
 
 /// The conversation: what has been said and done, and the place to ask for more. It stands in a kit sheet
-/// above Start, and brings its own bar.
+/// above Home, and brings its own bar.
 struct SessionView: View {
     @Environment(Hub.self) private var hub
     @Environment(\.dismissInterfaceSheet) private var close
     @State private var showsPreferences = false
     @State private var showsApproval = false
+    @State private var showsRename = false
+    @State private var showsDelete = false
     /// The step being asked about, kept while its sheet closes.
     @State private var asked: Approval?
 
@@ -15,7 +17,7 @@ struct SessionView: View {
         NavigationStack {
             Group {
                 if hub.agent.entries.isEmpty {
-                    Welcome()
+                    Welcome(prefix: "session") { hub.ask($0) }
                 } else {
                     Transcript(entries: hub.agent.entries)
                 }
@@ -37,13 +39,24 @@ struct SessionView: View {
                     Button("New Conversation", systemImage: "square.and.pencil") { hub.startOver() }
                         .disabled(hub.agent.entries.isEmpty)
                         .accessibilityIdentifier("session.new")
-                    Button("Preferences", systemImage: "pencil.and.outline") { showsPreferences = true }
-                        .accessibilityIdentifier("session.preferences")
+                    more
                 }
             }
         }
         .interfaceSheet(isPresented: $showsPreferences, onDismiss: preferencesClosed) {
             InterfaceScreen { AppContent.preferencesScreen(hub) }
+        }
+        .interfaceNameSheet(isPresented: $showsRename) {
+            kept.map { TalkSheets.rename($0, in: hub.library, prefix: "session") }
+        }
+        .interfaceActionSheet(isPresented: $showsDelete) {
+            kept.map { talk in
+                TalkSheets.delete(talk, prefix: "session") {
+                    // It is gone, and there is nothing left here to look at: back to Home.
+                    hub.remove([talk.id])
+                    close?()
+                }
+            }
         }
         .interfaceSheet(isPresented: $showsApproval, onDismiss: approvalClosed, configuration: .init(detents: [.medium])) {
             if let asked {
@@ -65,6 +78,37 @@ struct SessionView: View {
                 showsApproval = true
             }
         }
+    }
+
+    /// This conversation as it is kept, which it is once something has been asked in it.
+    private var kept: Talk? {
+        hub.library[hub.talk.id]
+    }
+
+    /// What can be done with this conversation, and the way to Preferences.
+    private var more: some View {
+        Menu {
+            if let kept {
+                Button(kept.pinned ? "Unpin" : "Pin", systemImage: kept.pinned ? "pin.slash" : "pin") {
+                    hub.library.pin(kept.id, !kept.pinned)
+                }
+                .accessibilityIdentifier("session.pin")
+                Button("Rename", systemImage: "pencil") { showsRename = true }
+                    .accessibilityIdentifier("session.rename")
+                ShareLink(item: TalkWords(talk: kept), preview: SharePreview(kept.title)) {
+                    Label("Share", systemImage: "square.and.arrow.up")
+                }
+                Divider()
+                Button("Delete", systemImage: "trash", role: .destructive) { showsDelete = true }
+                    .accessibilityIdentifier("session.delete")
+                Divider()
+            }
+            Button("Preferences", systemImage: "pencil.and.outline") { showsPreferences = true }
+                .accessibilityIdentifier("session.preferences")
+        } label: {
+            Label("More", systemImage: "ellipsis")
+        }
+        .accessibilityIdentifier("session.more")
     }
 
     /// The step that is waiting to be allowed, if one is.
@@ -93,6 +137,7 @@ struct SessionView: View {
 /// The name in the bar. Its full stop is alive: it says what mind. is doing.
 struct Wordmark: View {
     @Environment(Hub.self) private var hub
+    var identifier = "session.wordmark"
 
     var body: some View {
         let mood = LiveDot.Mood(hub)
@@ -104,75 +149,7 @@ struct Wordmark: View {
         }
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(Text(verbatim: "mind., \(mood.spoken)"))
-        .accessibilityIdentifier("session.wordmark")
-    }
-}
-
-/// What is shown before anything has been asked.
-private struct Welcome: View {
-    @Environment(Hub.self) private var hub
-
-    private let ideas = [
-        "Set a timer for ten minutes",
-        "What is on my calendar today?",
-        "Find coffee near me in Maps",
-        "What is on the screen in Safari?",
-    ]
-
-    var body: some View {
-        ScrollView {
-            VStack(spacing: InterfaceLayout.sectionSpacing) {
-                VStack(spacing: 10) {
-                    Text("What should I do?")
-                        .font(.system(.largeTitle, design: .serif))
-                        .multilineTextAlignment(.center)
-                    Text(verbatim: status)
-                        .font(.system(.footnote, design: .monospaced))
-                        .foregroundStyle(.secondary)
-                        .multilineTextAlignment(.center)
-                        .accessibilityIdentifier("session.status")
-                }
-                .padding(.top, 36)
-                .padding(.horizontal, InterfaceLayout.contentInset)
-
-                VStack(spacing: InterfaceLayout.rowSpacing) {
-                    if hub.pilotChecked, hub.pilot == nil, PilotStarter.canOpen {
-                        KitRow(
-                            title: hub.startingPilot ? "Starting the Pilot" : "Start the Pilot",
-                            value: nil,
-                            destination: .externalApplication,
-                            identifier: "session.startPilot"
-                        ) {
-                            guard !hub.startingPilot else { return }
-                            Task { await hub.startPilot() }
-                        }
-                    }
-                    ForEach(Array(ideas.enumerated()), id: \.offset) { index, idea in
-                        KitRow(title: idea, value: nil, destination: .externalApplication, identifier: "session.idea.\(index)") {
-                            hub.ask(idea)
-                        }
-                    }
-                }
-                .padding(.horizontal, InterfaceLayout.groupedContentInset)
-                .frame(maxWidth: InterfaceLayout.readableContentWidth)
-            }
-            .frame(maxWidth: .infinity)
-            .padding(.bottom, InterfaceLayout.sectionSpacing)
-        }
-        .scrollBounceBehavior(.basedOnSize)
-    }
-
-    /// One line, in the kit's small type, about what it has to work with.
-    private var status: String {
-        let pilot: String
-        if hub.startingPilot {
-            pilot = "starting the pilot"
-        } else if !hub.pilotChecked {
-            pilot = "looking for the pilot"
-        } else {
-            pilot = hub.pilot == nil ? "the pilot is not running" : "pilot ready"
-        }
-        return pilot + " · " + hub.preferences.modelTitle.lowercased()
+        .accessibilityIdentifier(identifier)
     }
 }
 

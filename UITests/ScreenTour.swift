@@ -26,55 +26,120 @@ final class ScreenTour: XCTestCase {
         try? picture.write(to: URL(fileURLWithPath: folder).appendingPathComponent(name + ".png"))
     }
 
+    /// Nothing is heard, said or sent, and nothing is read from the simulator or left on it.
     private func launched(_ environment: [String: String]) -> XCUIApplication {
         let app = XCUIApplication()
-        app.launchEnvironment = environment.merging(["MIND_VOICE": "0", "MIND_SPEAKS": "0"]) { given, _ in given }
+        let quiet = ["MIND_VOICE": "0", "MIND_SPEAKS": "0", "MIND_PROVIDER": "compatible", "MIND_BASE": "nowhere", "MIND_LIBRARY": "none", "MIND_START": "0"]
+        app.launchEnvironment = environment.merging(quiet) { given, _ in given }
         app.launch()
         return app
     }
 
     func testTour() {
-        var app = launched([:])
+        var app = launched(["MIND_START": "1"])
         func element(_ identifier: String) -> XCUIElement { app.descendants(matching: .any)[identifier] }
+        func choose(_ title: String) {
+            let item = app.buttons[title].firstMatch
+            XCTAssertTrue(item.waitForExistence(timeout: 5), "\(title) is in the menu")
+            item.tap()
+        }
+        /// Closes a menu without choosing from it: a touch on the bar at the top, where no menu reaches.
+        func leaveMenu() {
+            app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.06)).tap()
+            Thread.sleep(forTimeInterval: 0.6)
+        }
 
+        // A new install: Start, How to Use, and on to Home with a conversation above it.
         XCTAssertTrue(element("start.primary").waitForExistence(timeout: 30))
         keep("01-start")
-
+        element("start.secondary").tap()
+        XCTAssertTrue(element("help.close").waitForExistence(timeout: 5))
+        keep("02-how-to-use")
+        element("help.close").tap()
+        XCTAssertTrue(element("start.primary").waitForExistence(timeout: 5))
         element("start.primary").tap()
-        XCTAssertTrue(element("session.close").waitForExistence(timeout: 5))
-        keep("02-conversation")
+        XCTAssertTrue(element("session.close").waitForExistence(timeout: 10))
+        keep("03-conversation-new")
+        element("session.close").tap()
+        XCTAssertTrue(element("home.speak").waitForExistence(timeout: 5))
+        keep("04-home-empty")
 
-        element("session.preferences").tap()
+        // Home with conversations on it, which are made up.
+        app = launched(["MIND_LIBRARY": "sample"])
+        XCTAssertTrue(element("home.speak").waitForExistence(timeout: 30))
+        keep("05-home")
+        element("home.arrange").tap()
+        keep("06-home-arrange")
+        choose("List")
+        keep("07-home-list")
+        element("home.arrange").tap()
+        choose("Cards")
+        Thread.sleep(forTimeInterval: 0.6)
+        let cards = app.buttons.matching(identifier: "home.conversation")
+        cards.firstMatch.press(forDuration: 0.8)
+        keep("08-home-menu")
+        choose("Rename")
+        XCTAssertTrue(element("home.rename.field").waitForExistence(timeout: 5))
+        keep("09-rename")
+        element("home.rename.save.cancel").tap()
+        XCTAssertTrue(element("home.speak").waitForExistence(timeout: 5))
+        cards.firstMatch.press(forDuration: 0.8)
+        choose("Delete")
+        XCTAssertTrue(element("home.delete.confirm").waitForExistence(timeout: 5))
+        keep("10-delete")
+        element("home.delete.confirm.cancel").tap()
+        XCTAssertTrue(element("home.speak").waitForExistence(timeout: 5))
+        app.buttons["Search"].firstMatch.tap()
+        if app.searchFields.firstMatch.waitForExistence(timeout: 5) {
+            app.searchFields.firstMatch.typeText("coffee")
+        }
+        keep("11-home-search")
+
+        // A kept conversation, taken up again, and what can be done with it.
+        app = launched(["MIND_LIBRARY": "sample"])
+        XCTAssertTrue(element("home.speak").waitForExistence(timeout: 30))
+        app.buttons.matching(identifier: "home.conversation").element(boundBy: 1).tap()
+        XCTAssertTrue(element("session.more").waitForExistence(timeout: 5))
+        keep("12-conversation-kept")
+        element("session.more").tap()
+        keep("13-conversation-more")
+        choose("Preferences")
         XCTAssertTrue(element("preferences.close").waitForExistence(timeout: 5))
-        keep("03-preferences")
+        keep("14-preferences")
         app.swipeUp()
-        keep("04-preferences-more")
+        keep("15-preferences-more")
         app.swipeUp()
-        keep("05-preferences-end")
+        keep("16-preferences-end")
         app.swipeDown()
         app.swipeDown()
 
-        for (row, name) in [("preferences.model", "06-model"), ("preferences.voice", "07-voice"), ("preferences.care", "08-care"), ("preferences.pilot", "09-pilot")] {
+        let pages = [
+            ("preferences.model", "17-model"), ("preferences.voice", "18-voice"), ("preferences.care", "19-care"),
+            ("preferences.conversations", "20-conversations"), ("preferences.pilot", "21-pilot"),
+        ]
+        for (row, name) in pages {
             element(row).tap()
             Thread.sleep(forTimeInterval: 0.6)
             keep(name)
             app.navigationBars.buttons.firstMatch.tap()
             XCTAssertTrue(element("preferences.close").waitForExistence(timeout: 5))
         }
-        element("preferences.help").tap()
-        XCTAssertTrue(element("help.close").waitForExistence(timeout: 5))
-        keep("10-how-to-use")
+
+        // What is new, as it is shown once after an update.
+        app = launched(["MIND_NEWS": "1"])
+        XCTAssertTrue(element("version.continue").waitForExistence(timeout: 30))
+        keep("22-news")
 
         // A request that cannot be asked, to see the conversation with words in it.
-        app = launched(["MIND_PROVIDER": "compatible", "MIND_BASE": "nowhere", "MIND_AUTORUN": "What is on my calendar today?"])
+        app = launched(["MIND_AUTORUN": "What is on my calendar today?"])
         XCTAssertTrue(element("session.close").waitForExistence(timeout: 30))
-        keep("11-conversation-said")
+        keep("23-conversation-said")
 
         // The question before a step that cannot be taken back, with nothing behind it.
         app = launched(["MIND_ASKS": "Tap “Delete Contact”|Contacts"])
         XCTAssertTrue(element("approval.allow").waitForExistence(timeout: 30))
-        keep("12-approval")
+        keep("24-approval")
         element("approval.refuse").tap()
-        keep("13-refused")
+        keep("25-refused")
     }
 }

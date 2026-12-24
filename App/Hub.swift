@@ -15,6 +15,11 @@ final class Hub {
     let agent: Agent
     let listener: Listener
     let launch: Launch
+    /// The conversations kept on this device.
+    let library: Library
+
+    /// The conversation in hand, as it is kept. It joins the library once something has been asked in it.
+    private(set) var talk = Talk()
 
     /// What the Pilot said about itself when last asked. Nil when it did not answer.
     private(set) var pilot: PilotStatus?
@@ -70,11 +75,32 @@ final class Hub {
     @ObservationIgnored private var voiceNotes: [String: JSON] = [:]
     @ObservationIgnored private var listenedAt: Date?
     @ObservationIgnored private var followsActivity = false
+    /// The wait before the conversation in hand is next written down.
+    @ObservationIgnored private var keeping: Task<Void, Never>?
 
-    init(launch: Launch = .current) {
+    /// - Parameter library: Where conversations are kept. Left out, it is where the launch says: on the
+    ///   device, or nowhere for a check.
+    init(launch: Launch = .current, library: Library? = nil) {
         self.launch = launch
         let preferences = Preferences(overrides: launch.overrides, keeping: launch.keepsChoices)
         self.preferences = preferences
+        if let library {
+            self.library = library
+        } else {
+            switch launch.library {
+            case .device:
+                // Standing in as the host of its own unit tests, the app keeps nothing.
+                self.library = Library(folder: Launch.current.isTesting ? nil : Library.folder)
+            case .none:
+                self.library = Library(folder: nil)
+            case .sample:
+                #if DEBUG
+                self.library = Library(folder: nil, holding: Samples.talks())
+                #else
+                self.library = Library(folder: nil)
+                #endif
+            }
+        }
         let air = Air()
         self.air = air
         listener = Listener(air: air)
@@ -195,6 +221,91 @@ final class Hub {
             await self?.endedFromActivity()
         }
         followActivity()
+        self.library.open()
+        followTalk()
+    }
+
+    // MARK: Conversations
+
+    /// Whether there is something under way to go back to: a session, with its microphone on or off, or work.
+    var isLive: Bool {
+        listener.isListening || isMuted || agent.isWorking
+    }
+
+    /// Writes the conversation in hand down as it grows.
+    private func followTalk() {
+        withObservationTracking {
+            _ = agent.entries
+        } onChange: { [weak self] in
+            Task { @MainActor [weak self] in
+                self?.keepSoon()
+                self?.followTalk()
+            }
+        }
+    }
+
+    /// Keeps the conversation in hand a moment from now. An answer comes a few words at a time, and is
+    /// written down once, when it has stopped coming.
+    private func keepSoon() {
+        guard keeping == nil else { return }
+        keeping = Task { [weak self] in
+            try? await Task.sleep(for: .milliseconds(700))
+            guard let self, !Task.isCancelled else { return }
+            self.keeping = nil
+            self.keep()
+        }
+    }
+
+    /// Keeps the conversation in hand as it stands, once something has been asked in it.
+    private func keep() {
+        keeping?.cancel()
+        keeping = nil
+        guard preferences.keepsConversations else { return }
+        let lines = agent.entries.map { Talk.Line($0) }
+        guard lines != talk.lines, lines.contains(where: { $0.kind == .person }) else { return }
+        // Its name and its pin are changed on Home, on the copy that is kept.
+        if let kept = library[talk.id] {
+            talk.name = kept.name
+            talk.pinned = kept.pinned
+        }
+        talk.lines = lines
+        talk.changed = Date()
+        if !agent.modelName.isEmpty {
+            talk.model = preferences.modelTitle
+        }
+        library.keep(talk)
+    }
+
+    /// Takes up a conversation that was kept, where it was left. Work under way in another is stopped,
+    /// and a session that is on carries over to this one.
+    func open(_ id: UUID) {
+        guard id != talk.id, let kept = library[id] else { return }
+        keep()
+        speaker.hush()
+        agent.restore(kept.lines.map { Agent.Entry($0) })
+        talk = kept
+    }
+
+    /// Deletes kept conversations. The one in hand is put down first.
+    func remove(_ ids: Set<UUID>) {
+        if ids.contains(talk.id) {
+            putDown()
+        }
+        library.remove(ids)
+    }
+
+    func removeAll() {
+        putDown()
+        library.removeAll()
+    }
+
+    /// Puts the conversation in hand down without keeping it, and begins an empty one.
+    private func putDown() {
+        keeping?.cancel()
+        keeping = nil
+        speaker.hush()
+        agent.startOver()
+        talk = Talk()
     }
 
     // MARK: The Live Activity
@@ -637,10 +748,13 @@ final class Hub {
         }
     }
 
+    /// Begins a new conversation. The one in hand is kept as it stands.
     func startOver() {
+        keep()
         speaker.hush()
         listener.cancel()
         agent.startOver()
+        talk = Talk()
     }
 
     /// The choices may have changed in Settings. If they change what the model is told, the next request
@@ -854,6 +968,8 @@ final class Hub {
     private func finished(_ ending: Agent.Ending) {
         brake.disarm()
         workBegan = nil
+        // Written down now, and not a moment from now: the app may be put away straight after the answer.
+        keep()
         switch ending {
         case .answered(let text):
             if preferences.speaksAnswers {
