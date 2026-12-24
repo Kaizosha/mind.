@@ -446,10 +446,17 @@ struct OperatorTests {
         // The step after it is aimed under the question, and waits; one aimed lower would not.
         worker.showing = .milliseconds(300)
         worker.startTask()
+        let put = Moment()
+        worker.ask = { _ in
+            put.mark()
+            return true
+        }
         _ = try await worker.perform([Fixture.call("tap", ["element": 2], id: "again")])
-        let next = ContinuousClock.now
         _ = try await worker.perform([Fixture.call("tap", ["element": 3], id: "back")])
-        #expect(ContinuousClock.now - next >= .milliseconds(200))
+        // Counted from when the question was put, however long the step that put it then took. The
+        // question's time begins a moment before the asking does, which is what the slack is for.
+        let asked = try #require(put.value)
+        #expect(ContinuousClock.now - asked >= .milliseconds(250))
     }
 
     @Test func aQuestionAnsweredInMindsOwnSheetCoversNothing() async throws {
@@ -516,6 +523,20 @@ private let pay = Fixture.screen(app: "com.apple.MobileSMS", [
 ])
 
 /// A yes or no that the scripted phone and the test both reach.
+/// When something happened, for a closure to say and a test to read.
+final class Moment: @unchecked Sendable {
+    private let lock = NSLock()
+    private var held: ContinuousClock.Instant?
+
+    var value: ContinuousClock.Instant? {
+        lock.withLock { held }
+    }
+
+    func mark() {
+        lock.withLock { held = .now }
+    }
+}
+
 final class Flag: @unchecked Sendable {
     private let lock = NSLock()
     private var held = false

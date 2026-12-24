@@ -541,6 +541,8 @@ def try_out(where=None):
         opened = open_mind(held, {
             "MIND_PROVIDER": "compatible", "MIND_BASE": address, "MIND_MODEL": scene,
             "MIND_AUTORUN": task, "MIND_SPEAKS": "0", "MIND_TRACE": "1",
+            # A trial is not one of the person's conversations: none of theirs is read, and it is not kept.
+            "MIND_LIBRARY": "none",
         })
         if not opened:
             fail("mind. could not be opened on " + held["name"] + ". Is it installed, and the device unlocked?")

@@ -223,16 +223,44 @@ struct PlannerTests {
         #expect(down.x == 200 && down.x2 == 200)
         // Looking down the page drags the finger up it.
         #expect((down.y ?? 0) > (down.y2 ?? 0))
-        #expect((down.y ?? 0) <= 690 && (down.y2 ?? 0) >= 90)
+        #expect(down.y == 656 && down.y2 == 144)
+        // The finger is brought to rest before it lifts, so the page stops where it was put.
         #expect(down.hold == 0.06)
 
-        let far = try Self.plan("scroll", ["direction": "up", "amount": 5]).actions[0]
-        #expect(far.y == 90 && far.y2 == 690)
+        // The longest drag starts clear of a bar at the bottom of the screen, or of one at the top.
+        let long = try Self.plan("scroll", ["direction": "down", "amount": 1])
+        #expect(long.actions.count == 1)
+        #expect(long.actions[0].y == 690 && long.actions[0].y2 == 60)
+        let back = try Self.plan("scroll", ["direction": "up", "amount": 1])
+        #expect(back.actions[0].y == 208 && back.actions[0].y2 == 740)
+        #expect(back.done == "Scrolled up.")
+        // And of the keyboard when that is up.
+        let typing = Fixture.screen(keyboard: true, returnKey: "Search", [])
+        let above = try Self.plan("scroll", ["direction": "down"], screen: typing).actions[0]
+        #expect(above.y == 400 && above.y2 == 60)
+        // A point that is named is inside what is to be scrolled, however near the edge.
+        let named = try Self.plan("scroll", ["direction": "up", "x": 200, "y": 120, "amount": 0.2]).actions[0]
+        #expect(named.y == 120 && named.y2 == 248)
 
         let right = try Self.plan("scroll", ["direction": "right", "amount": 1]).actions[0]
         #expect((right.x ?? 0) > (right.x2 ?? 0))
         #expect((right.x2 ?? 0) >= 24 && (right.x ?? 0) <= 376)
         #expect(throws: ToolFailure.self) { try Self.plan("scroll", ["direction": "sideways"]) }
+    }
+
+    @Test func scrollsFurtherInSeveralDrags() throws {
+        let plan = try Self.plan("scroll", ["direction": "down", "amount": 2.5])
+        #expect(plan.actions.count == 3)
+        #expect(plan.actions.allSatisfy { $0 == plan.actions[0] })
+        // Each is five sixths of the longest drag.
+        let one = try Self.plan("scroll", ["direction": "down", "amount": JSON(2.5 / 3)]).actions[0]
+        #expect(plan.actions[0] == one)
+        #expect(plan.done == "Scrolled down 3 times.")
+        #expect(!plan.isAimed)
+        #expect(plan.risk == nil)
+        #expect(try Self.plan("scroll", ["direction": "down", "amount": 40]).actions.count == 5)
+        #expect(try Self.plan("scroll", ["direction": "down", "amount": 1.01]).actions.count == 2)
+        #expect(try Self.plan("scroll", ["direction": "down", "amount": 0]).actions.count == 1)
     }
 
     @Test func opensAppsByNameOrIdentifier() throws {
@@ -275,6 +303,15 @@ struct ScreenTextTests {
         3 slider "Brightness" =50% (200,500) 300x30 disabled
         4 search-field "Search" (200,760) focused
         """)
+    }
+
+    @Test func saysWhenTheScreenWasStillMoving() {
+        var screen = Fixture.screen(app: "com.apple.Preferences", [Fixture.element("spinner", "In progress", x: 200, y: 400)])
+        #expect(!ScreenText.view(of: screen, scale: 1, ownBundle: "org.kaizosha.mind").text.contains("still moving"))
+        screen.moving = true
+        #expect(ScreenText.view(of: screen, scale: 1, ownBundle: "org.kaizosha.mind").text.hasPrefix(
+            "Screen: Settings (com.apple.Preferences), 400 by 800 pixels. Part of it was still moving, or still loading, when this was taken.\n1 spinner \"In progress\" (200,400)"
+        ))
     }
 
     @Test func givesPointsInTheScreenshotsPixels() {

@@ -54,6 +54,27 @@ Three flags on an action carry most of the care:
 - `aimed` An aimed tap is meant for something on the screen as the asker last saw it. If the screen has changed a great deal since, it is not carried out.
 - `brisk` A press on one of an app's own keys, as on a calculator, with another to follow: the screen is not waited on to settle between them.
 
+## When it looks
+
+After an action the screen is watched before it is read, in pictures made small enough to compare quickly.
+
+- **Still means still.** The screen is read when no part of it has changed for an eighth of a second after a large change, and for a third of a second after a small one, which may be the start of a larger. Nothing less will do: a page that has all but arrived is still changing its bars.
+- **A page that slid in is given time.** Its list is not read before three quarters of a second after it began to change. The accessibility system keeps the buttons of the page before for that long, after the picture has stopped moving: read sooner, one step back in three still listed a button that was gone.
+- **After a large change the list is read until two readings agree**, with a look at the screen after each. An app that is slow with its list is given the time for that.
+- **A screen that never stops is not waited for.** After 0.8 s of motion that is not dying away, the part that moves is learned and left out from then on, and the observation says `moving`. A video, an animation, a banner that turns. A tap on such a page took five seconds before this and takes two thirds of one.
+- **What says it is at work is waited for**, a little: a spinner or a progress bar in the list.
+- **What a swipe flung is waited for**, for as long as a look may take, and is not taken for a screen that never stops.
+
+`GET /diagnostics` has the last thirty waits, picture by picture, and how long each window took to read, for finding out why a step was slow. `Shared/Pilot/Settling.swift` decides all of this from the pictures alone, so it is tested without a screen.
+
+## How it touches
+
+- **One gesture at a time.** The test daemon performs one, and says it was delivered about a quarter of a second after the finger lifts. The Pilot does not wait for that: a touch comes back as the finger lifts, and what it still owes is heard out before the next touch, before typing, and before the request is answered. Typing is waited for to the end.
+- **A swipe lets go at speed**, and what it dragged is flung on, as a list is by a flick.
+- **A swipe with a `hold` puts down what it drags.** The finger starts gently, goes fast, slower and slow, and is still creeping over the last point of the way as it lifts, so what it moved stays there. Stopping and waiting does not do it: a finger that stops dead is heard from no more, the system goes by the speed it last had, and the page is flung all the same.
+- **A scroll is such a drag.** The page moves as far as was asked, less the fifteen points or so it takes to begin to follow, and nothing on it is passed over: on an iPhone Air a list moved 566 points for a drag of 584, and in a simulator 541 for 559. Flung, a page went on for more than as far again, and what it passed was never read. The finger goes down clear of a bar at the top or the bottom, and of the keyboard when that is up.
+- **The daemon plays a way a stretch at a time, in sixtieths of a second**, so a way has few stretches, each a whole number of sixtieths long (`Shared/Pilot/Stroke.swift`). Given many short ones it plays them at a speed of its own.
+
 ## Who it answers
 
 On an iPhone, only mind. Each time mind. starts it makes a key of 64 characters and holds it up as the accessibility identifier of its own window. A UI test can read that; another app cannot. The Pilot reads it the first time mind. is on the screen and from then on refuses anything that does not carry it. The server is on the loopback interface, so nothing on the network reaches it, and it refuses any request with an `Origin`, so a web page in a browser on the phone cannot drive it either.

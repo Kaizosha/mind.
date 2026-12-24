@@ -17,12 +17,20 @@ NS_ASSUME_NONNULL_BEGIN
 
 /// One finger for each path. A path is touched down at its first point, moved through the rest and lifted at the last;
 /// offsets are seconds from the start of the gesture, one for each point.
+///
+/// This comes back as the gesture ends, without the wait to be told that it was delivered: the test daemon
+/// says so about a quarter of a second later, and the screen is already answering by then.
+/// waitUntilDelivered waits for what is still owed and says how it went. It is called before anything else
+/// is sent, since the daemon performs one gesture at a time, and before a request is answered.
 + (BOOL)synthesizeTouchPaths:(NSArray<NSArray<NSValue *> *> *)paths
                      offsets:(NSArray<NSArray<NSNumber *> *> *)offsets
                  orientation:(UIInterfaceOrientation)orientation
                        error:(NSError *_Nullable *_Nullable)error NS_SWIFT_NAME(touch(paths:offsets:orientation:));
 
-/// Types into whatever has the keyboard, at this many characters a second.
++ (BOOL)waitUntilDelivered:(NSError *_Nullable *_Nullable)error NS_SWIFT_NAME(waitUntilDelivered());
+
+/// Types into whatever has the keyboard, at this many characters a second. It comes back when the daemon
+/// says that all of it was delivered.
 + (BOOL)typeText:(NSString *)text typingSpeed:(NSUInteger)speed error:(NSError *_Nullable *_Nullable)error NS_SWIFT_NAME(type(_:speed:));
 
 /// The whole screen at its own resolution, encoded by the test daemon.
@@ -46,6 +54,9 @@ NS_ASSUME_NONNULL_BEGIN
 /// Says that the Pilot has begun to serve. A process that has not said so ten seconds after it was opened
 /// on an iPhone gives the screen back to mind and leaves, so that it can be opened afresh.
 + (void)started NS_SWIFT_NAME(started());
+
+/// The attributes and parameters a snapshot is asked for, for the status page.
++ (NSString *)snapshotRequest NS_SWIFT_NAME(snapshotRequest());
 
 /// What was found at run time, for the status page.
 + (NSString *)diagnostics NS_SWIFT_NAME(diagnostics());

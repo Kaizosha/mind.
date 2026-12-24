@@ -57,6 +57,9 @@ struct PilotObservation: Codable, Sendable {
     var returnKey: String?
     /// False when the actions left the screen as it was. Nil when nothing was done first.
     var changed: Bool?
+    /// True when the screen had not come to rest when this was taken: something on it moves without end, as a
+    /// video does, or says it is still at work. Nil otherwise.
+    var moving: Bool? = nil
     var elements: [PilotElement]?
     /// A JPEG in base64, imageWidth by imageHeight pixels.
     var image: String?

@@ -31,6 +31,9 @@ enum ScreenText {
         if observation.changed == false {
             head += " Nothing on it changed after the last action."
         }
+        if observation.moving == true {
+            head += " Part of it was still moving, or still loading, when this was taken."
+        }
         var lines = [head]
         if elements.isEmpty {
             lines.append(observation.image == nil ? "Nothing on it could be read." : "Its list is empty. Go by the screenshot.")

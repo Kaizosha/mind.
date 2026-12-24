@@ -41,7 +41,20 @@ enum Observer {
         var origin: [UInt8]?
         /// An action before the last one has already changed the screen a great deal.
         var shaken = false
+        /// The last action was a swipe, and what was flung may go on moving a long while before it stops.
+        var flung = false
+        /// Whether a new page may be what comes, and has to be given the time to arrive. Not between two
+        /// actions of one request: the second needs the screen to take a touch, not its list.
+        var arrives = true
     }
+
+    /// The cells of the screen known to move by themselves: a video, a spinner, a map that drifts. They are
+    /// left out when the screen is watched for its answer, and when it is asked whether the screen is still
+    /// as the asker last saw it. Settling says how they are learned and forgotten.
+    private static var ambient: [Bool] = []
+
+    /// Whether the last answer already said that something on the screen was at work.
+    private static var wasBusy = false
 
     /// The screen the last answer described.
     private static var lastMark: [UInt8]?
@@ -55,13 +68,14 @@ enum Observer {
 
     /// Whether two screens differ by as much as a new page does. Not knowing one of them counts as no.
     static func differsGreatly(_ first: [UInt8], _ second: [UInt8]) -> Bool {
-        !first.isEmpty && first.count == second.count && difference(first, second) >= largeChange
+        !first.isEmpty && first.count == second.count && Settling.difference(first, second, ignoring: ambient) >= largeChange
     }
 
     /// Between the actions of one request: lets what the last one set off play out, so that the next lands
     /// on the screen it made. Gives back that screen.
     static func pause(after mark: [UInt8], floor: Double, patience: Double, quiet: Double) -> [UInt8] {
-        let before = Before(mark: mark, floor: floor, patience: min(patience, 0.4), quiet: quiet)
+        var before = Before(mark: mark, floor: floor, patience: min(patience, 0.6), quiet: quiet)
+        before.arrives = false
         let frame = settled(before, until: Date().addingTimeInterval(max(floor, 1.5))).frame
         return frame.map(signature(of:)) ?? mark
     }
@@ -121,8 +135,9 @@ enum Observer {
         let deadline = Date().addingTimeInterval(max(Double(options.settleMaxMs) / 1000, before?.floor ?? 0))
         var raw: Data?
         var large = false
+        var moving = false
         if let before, options.settle {
-            (raw, large) = settled(before, until: deadline)
+            (raw, large, moving) = settled(before, until: deadline)
             timings["settle"] = milliseconds(since: clock)
         } else {
             if let before {
@@ -141,9 +156,10 @@ enum Observer {
         var returnKey: String?
         var elements: [PilotElement]?
         var reads = 0
+        var busy = false
         var previous: [PilotElement]?
         // Confirming a list is given a little time of its own, past what the screen was given to settle.
-        let limit = deadline.addingTimeInterval(0.8)
+        var limit = deadline.addingTimeInterval(0.8)
         while true {
             if let raw, let size = pixelSize(of: raw) {
                 landscape = size.width > size.height
@@ -158,6 +174,7 @@ enum Observer {
             front = frontApplications()
             guard options.elements else { break }
             clock = Date()
+            let reading = Date()
             var collector = Collector(screen: CGRect(origin: .zero, size: screen))
             for pid in front {
                 if let root = window(of: pid) {
@@ -167,20 +184,44 @@ enum Observer {
             }
             collector.markCovered()
             reads += 1
+            busy = collector.busy
             keyboard = collector.keyboard
             returnKey = collector.returnKey
             elements = collector.trimmed(to: options.maxElements)
             timings["elements"] = (timings["elements"] ?? 0) + milliseconds(since: clock)
 
-            guard before != nil, options.settle, reads < 4, Date() < limit else { break }
+            // An app that was long in giving its list was busy with something, and the picture is as old as
+            // the wait: that is looked into even when the time for confirming has run out.
+            let slow = Date().timeIntervalSince(reading) > 0.4 && reads < 3
+            guard before != nil, options.settle, reads < 4, Date() < limit || slow else { break }
+            if busy, !wasBusy, let pictured = raw, Date() < deadline {
+                // Something on it says it is at work. It is given what is left of the time to bring what it
+                // is fetching, so that the answer is the page and not the wait for it.
+                clock = Date()
+                let arrived = awaited(since: signature(of: pictured), until: deadline)
+                timings["busy"] = (timings["busy"] ?? 0) + milliseconds(since: clock)
+                if arrived {
+                    raw = settled(Before(mark: [], floor: 0, patience: 0, quiet: stillness), until: limit).frame ?? raw
+                    large = true
+                    previous = nil
+                    continue
+                }
+            }
             if let pictured = raw, let check = try? rawScreenshot(),
-               difference(signature(of: pictured), signature(of: check)) >= smallChange {
+               moved(from: signature(of: pictured), to: signature(of: check)) >= smallChange {
                 // The screen moved while its list was being read.
                 clock = Date()
-                raw = settled(Before(mark: [], floor: 0, patience: 0, quiet: stillness), until: limit).frame ?? check
+                let again = settled(Before(mark: [], floor: 0, patience: 0, quiet: stillness), until: max(limit, Date().addingTimeInterval(0.5)))
+                raw = again.frame ?? check
+                moving = again.moving
                 timings["resettle"] = (timings["resettle"] ?? 0) + milliseconds(since: clock)
                 large = true
                 previous = nil
+                if !again.moving {
+                    // The screen it came to rest as has yet to be read, and read again: an app slow with its
+                    // list may have used up the time for that, and is the one most likely to need it.
+                    limit = max(limit, Date().addingTimeInterval(0.4))
+                }
                 continue
             }
             guard large else { break }
@@ -193,7 +234,7 @@ enum Observer {
         if reads > 1 {
             timings["reads"] = Double(reads)
         }
-
+        wasBusy = busy
         var changed: Bool?
         if let raw {
             let mark = signature(of: raw)
@@ -220,6 +261,7 @@ enum Observer {
             keyboard: keyboard,
             returnKey: returnKey,
             changed: changed,
+            moving: moving || busy ? true : nil,
             elements: elements,
             image: shot?.data.base64EncodedString(),
             imageWidth: shot?.width,
@@ -237,65 +279,100 @@ enum Observer {
     private static func rawScreenshot() throws -> Data {
         let start = Date()
         defer {
+            let took = Date().timeIntervalSince(start)
             shots += 1
-            shotTime += Date().timeIntervalSince(start) * 1000
+            shotTime += took * 1000
+            shotLength = shotLength * 0.7 + took * 0.3
         }
         return try MDPilotPrivate.screenshot(uti: UTType.jpeg.identifier, quality: 0.9)
     }
 
-    /// How long the screen must hold still to count as settled. Two pictures that match are not enough: an
-    /// app that is busy drawing its next screen shows the old one, unmoving, for a few frames.
-    private static let stillness = 0.12
+    private static let stillness = Settling.stillness
+    private static let largeChange = Settling.largeChange
+    private static let smallChange = Settling.trifle
 
-    /// The share of the screen that has to differ for a change to count as a large one, such as a new page.
-    private static let largeChange = 0.08
-
-    /// Less than this is a scroll bar fading or a cursor blinking, and no reason to read the screen again.
-    private static let smallChange = 0.015
+    /// About how long a picture of the screen takes, in seconds.
+    private static var shotLength = 0.03
 
     /// Watches the screen after an action: first for it to start changing, then for it to hold still. A
     /// screen that never changes is given up on after before.patience, and one that never stops, a video
     /// say, at the deadline. An empty mark means the screen is already known to be moving.
-    private static func settled(_ before: Before, until deadline: Date) -> (frame: Data?, large: Bool) {
+    private static func settled(_ before: Before, until deadline: Date) -> (frame: Data?, large: Bool, moving: Bool) {
         let start = Date()
         var frame: Data?
-        // Stillness is measured from one picture, not from each to the next: a slow fade changes too little
-        // between two pictures to notice, and plenty over the whole of the wait.
-        var anchor: [UInt8]?
-        var stillSince = start
-        var began = before.mark.isEmpty
-        var large = before.mark.isEmpty
-        while true {
-            guard let next = try? rawScreenshot() else { break }
-            let now = Date()
-            let mark = signature(of: next)
-            frame = next
-            if !large {
-                let share = difference(before.mark, mark)
-                began = began || share > 0 || !same(before.mark, mark)
-                large = share >= largeChange
-            }
-            if let held = anchor, same(held, mark) {
-                // Still.
-            } else {
-                anchor = mark
-                stillSince = now
-            }
-            let elapsed = now.timeIntervalSince(start)
-            let needed = large ? stillness : max(before.quiet, stillness)
-            if began, now.timeIntervalSince(stillSince) >= needed, elapsed >= before.floor {
-                break
-            }
-            if !began, elapsed >= before.patience {
-                break
-            }
-            if now >= deadline {
-                break
-            }
-            Thread.sleep(forTimeInterval: 0.03)
+        var pace = Settling.Pace(floor: before.floor, patience: before.patience, quiet: before.quiet)
+        if before.flung {
+            pace.restless = .infinity
         }
-        return (frame, large || before.shaken)
+        if before.flung || !before.arrives {
+            pace.arrival = 0
+        }
+        var watch = Settling(after: before.mark, pace: pace, ignoring: ambient)
+        var verdict = Settling.Verdict.wait
+        while true {
+            // A picture is timed from when it was asked for, so that the next can be asked for at a set moment.
+            let asked = Date()
+            guard let next = try? rawScreenshot() else { break }
+            frame = next
+            verdict = watch.see(signature(of: next), at: asked.timeIntervalSince(start))
+            if verdict != .wait {
+                break
+            }
+            if Date() >= deadline {
+                watch.giveUp()
+                break
+            }
+            // When the screen falls due soon, the next picture is taken as it does, and not once a little
+            // before and once again after.
+            var rest = 0.03
+            if let due = watch.due {
+                let gap = due - Date().timeIntervalSince(start)
+                if gap <= 0.09 {
+                    rest = max(gap, 0.002)
+                }
+            }
+            Thread.sleep(forTimeInterval: rest)
+        }
+        let moving = verdict == .moving || (verdict == .wait && watch.began && Date() >= deadline)
+        ambient = watch.ambientAfter(ambient)
+        keep(watch, verdict, before)
+        return (frame, watch.large || before.shaken, moving)
     }
+
+    /// The share of two pictures that differs, leaving out what is known to move by itself.
+    private static func moved(from first: [UInt8], to second: [UInt8]) -> Double {
+        Settling.difference(first, second, ignoring: ambient)
+    }
+
+    /// Watches a screen on which something says it is at work, for more than that thing's own turning to
+    /// change. True when it did before the time ran out.
+    private static func awaited(since mark: [UInt8], until deadline: Date) -> Bool {
+        while Date() < deadline {
+            Thread.sleep(forTimeInterval: 0.05)
+            guard let next = try? rawScreenshot() else { return false }
+            if moved(from: mark, to: signature(of: next)) > smallChange {
+                return true
+            }
+        }
+        return false
+    }
+
+    /// The last waits, picture by picture, for finding out why one was long. Each picture is written as
+    /// milliseconds:cells that differ from the picture before/cells that differ from before the action.
+    static var settles: [String] = []
+
+    private static func keep(_ watch: Settling, _ verdict: Settling.Verdict, _ before: Before) {
+        let pictures = watch.samples.map { "\(Int(($0.at * 1000).rounded())):\($0.stirred)/\($0.changed)/\(Int(($0.drift * 100).rounded()))" }
+        let pace = "f\(Int(before.floor * 1000)) p\(Int(before.patience * 1000)) q\(Int(before.quiet * 1000))"
+        let masked = ambient.filter { $0 }.count
+        settles.append("\(verdict)\(watch.large ? " large" : "")\(masked > 0 ? " masked \(masked)" : "") \(pace) | " + pictures.joined(separator: " "))
+        if settles.count > 30 {
+            settles.removeFirst(settles.count - 30)
+        }
+    }
+
+    /// How long each app's window took to read, the last times windows were read.
+    static var readings: [String] = []
 
     private static func pixelSize(of data: Data) -> CGSize? {
         guard let source = CGImageSourceCreateWithData(data as CFData, nil),
@@ -345,28 +422,12 @@ enum Observer {
         return pixels
     }
 
-    /// One cell is about a centimetre of screen, so a switch that flips or a row that highlights counts as a change.
     private static func same(_ first: [UInt8], _ second: [UInt8]) -> Bool {
-        guard !first.isEmpty, first.count == second.count else { return false }
-        var total = 0
-        for index in first.indices {
-            let distance = abs(Int(first[index]) - Int(second[index]))
-            if distance > 10 {
-                return false
-            }
-            total += distance
-        }
-        return Double(total) / Double(first.count) < 0.5
+        Settling.same(first, second)
     }
 
-    /// The share of the cells that differ by more than a shade or two.
     private static func difference(_ first: [UInt8], _ second: [UInt8]) -> Double {
-        guard !first.isEmpty, first.count == second.count else { return 1 }
-        var cells = 0
-        for index in first.indices where abs(Int(first[index]) - Int(second[index])) > 10 {
-            cells += 1
-        }
-        return Double(cells) / Double(first.count)
+        Settling.difference(first, second)
     }
 
     private static func milliseconds(since start: Date) -> Double {
@@ -388,6 +449,7 @@ enum Observer {
         .image: "image", .staticText: "text", .menuItem: "menu-item", .menuButton: "menu-button", .popUpButton: "pop-up",
         .checkBox: "checkbox", .radioButton: "radio", .tab: "tab", .alert: "alert", .sheet: "sheet",
         .navigationBar: "nav-bar", .pageIndicator: "page-dots", .other: "item", .key: "key",
+        .activityIndicator: "spinner", .progressIndicator: "progress",
     ]
 
     private static let editable: Set<XCUIElement.ElementType> = [.textField, .secureTextField, .searchField, .textView]
@@ -461,6 +523,10 @@ enum Observer {
         let start = Date()
         let root = try? MDPilotPrivate.snapshot(pid: pid)
         let took = Date().timeIntervalSince(start)
+        readings.append("\(MDPilotPrivate.bundleIdentifier(pid: pid) ?? "pid \(pid)") \(Int((took * 1000).rounded())) ms")
+        if readings.count > 30 {
+            readings.removeFirst(readings.count - 30)
+        }
         if took > 1.5 {
             let name = MDPilotPrivate.bundleIdentifier(pid: pid) ?? "pid \(pid)"
             Pilot.jotter?("reading \(name) took \(String(format: "%.1f", took)) s\(root == nil ? " and gave nothing" : "")")
@@ -481,6 +547,8 @@ enum Observer {
         var screen: CGRect
         var keyboard = false
         var returnKey: String?
+        /// Whether something that turns while the app is at work is showing.
+        var busy = false
         /// A point to find the keyboard key under, and the key that was found there.
         var probe: CGPoint?
         var probedKey: String?
@@ -608,6 +676,9 @@ enum Observer {
             if !frame.isEmpty, visible.isNull || visible.width < 2 || visible.height < 2 {
                 // Off the screen, or scrolled out of sight, and so is everything inside it.
                 return
+            }
+            if type == .activityIndicator, !frame.isEmpty {
+                busy = true
             }
             let children = node.children
             var inner = clip

@@ -45,10 +45,12 @@ enum Toolbox {
             ToolSpec(
                 name: "scroll",
                 description: "Scroll to see more of a page or a list. direction is where you want to look: down shows what is further down. "
+                    + "The page moves as far as you ask and stops there, so nothing on it is passed over. "
                     + "It scrolls at the middle of the screen unless x and y name a point inside the part to scroll.",
                 parameters: schema([
                     ("direction", choice(["down", "up", "left", "right"], "Where to look.")),
-                    ("amount", number("How far, as a part of the screen from 0.1 to 1. 0.6 when left out.")),
+                    ("amount", number("How far. 1 is one long drag, which moves the page three quarters of a screen; 0.8 when left out. "
+                        + "Use less in a short list or a sheet. More than 1, up to 5, is that many drags with no look in between, to get down a long page quickly.")),
                     ("x", number("Pixels from the left, inside the area to scroll.")),
                     ("y", number("Pixels from the top, inside the area to scroll.")),
                 ], required: ["direction"])
@@ -231,7 +233,10 @@ enum Planner {
             let direction = (input.text("direction") ?? "").lowercased()
             let width = screen?.screenWidth ?? 390
             let height = screen?.screenHeight ?? 844
-            let amount = min(max(input.number("amount") ?? 0.6, 0.1), 1)
+            // More than one is that many drags, one after another.
+            let amount = min(max(input.number("amount") ?? 0.8, 0.1), 5)
+            let drags = Int(amount.rounded(.up))
+            let each = amount / Double(drags)
             var middleX = width / 2
             var middleY = height / 2
             if let x = input.number("x"), let y = input.number("y") {
@@ -243,13 +248,22 @@ enum Planner {
             let to: (Double, Double)
             switch direction {
             case "down", "up":
-                let reach = amount * height * 0.8 / 2
-                let low = min(middleY + reach, height - 110)
-                let high = max(middleY - reach, 90)
-                from = (middleX, direction == "down" ? low : high)
-                to = (middleX, direction == "down" ? high : low)
+                let reach = each * height * 0.8 / 2
+                // The finger goes down inside what it is to move: below a bar at the top, above one at the
+                // bottom, and above the keyboard when that is up. Where it lifts matters less.
+                let highest = min(height * 0.26, middleY)
+                let lowest = max(screen?.keyboard == true ? height * 0.5 : height - 110, middleY)
+                if direction == "down" {
+                    let start = min(middleY + reach, lowest)
+                    from = (middleX, start)
+                    to = (middleX, max(start - 2 * reach, 60))
+                } else {
+                    let start = max(middleY - reach, highest)
+                    from = (middleX, start)
+                    to = (middleX, min(start + 2 * reach, height - 60))
+                }
             case "right", "left":
-                let reach = amount * width * 0.8 / 2
+                let reach = each * width * 0.8 / 2
                 let far = min(middleX + reach, width - 24)
                 let near = max(middleX - reach, 24)
                 from = (direction == "right" ? far : near, middleY)
@@ -257,8 +271,14 @@ enum Planner {
             default:
                 throw ToolFailure("scroll needs a direction: down, up, left or right.")
             }
-            // The finger rests before it lifts, so the page stops where it was put.
-            return Plan(actions: [.swipe(from: from, to: to, seconds: 0.22, hold: 0.06)], done: "Scrolled \(direction).", doing: "Scrolling \(direction)")
+            // The finger is brought to rest before it lifts, so the page stops where it was put: flung, it
+            // went on for more than as far again, and what it passed over was never seen.
+            let drag = PilotAction.swipe(from: from, to: to, seconds: 0.22, hold: 0.06)
+            return Plan(
+                actions: Array(repeating: drag, count: drags),
+                done: drags == 1 ? "Scrolled \(direction)." : "Scrolled \(direction) \(drags) times.",
+                doing: "Scrolling \(direction)"
+            )
 
         case "swipe":
             guard let x1 = input.number("x1"), let y1 = input.number("y1"), let x2 = input.number("x2"), let y2 = input.number("y2") else {

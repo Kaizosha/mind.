@@ -358,6 +358,9 @@ final class Pilot {
                 "private": MDPilotPrivate.diagnostics(), "issue": Automation.lastIssue ?? "", "handedBack": handedBack,
                 "key": trusted == nil ? "not known: " + Observer.lastSearch : "known",
                 "diary": guarded.withLock { diary.suffix(40).joined(separator: "\n") },
+                "settles": Observer.settles.joined(separator: "\n"),
+                "readings": Observer.readings.joined(separator: "\n"),
+                "snapshot": MDPilotPrivate.snapshotRequest(),
             ])
         case ("GET", "/screenshot"):
             guard known else { return Self.stranger }
@@ -424,6 +427,10 @@ final class Pilot {
         var shaken = false
         // Whether the last action that ran was a key press with another to follow.
         var hurried = false
+        // Whether it was a swipe, and whether one that let go at speed: what that drags goes on moving for
+        // as long as it will, where what a finger puts down stays put.
+        var swiped = false
+        var flung = false
         Automation.askerInFront = request.askerInFront == true
         for action in request.actions {
             if let pace, !rested {
@@ -456,6 +463,8 @@ final class Pilot {
                 notes.append(try Automation.perform(action))
                 pace = Automation.pacing(after: action)
                 hurried = action.brisk == true && action.kind == .tap
+                swiped = action.kind == .swipe
+                flung = swiped && (action.hold ?? 0) <= 0
                 rested = false
             } catch let stop as Held {
                 held = stop.label
@@ -475,6 +484,11 @@ final class Pilot {
             } else if let pace, !rested {
                 // The last action sets the pace: it is the one the screen is still answering.
                 before = Observer.Before(mark: latest, floor: pace.floor, patience: pace.patience, quiet: pace.quiet)
+                before?.flung = flung
+                if swiped {
+                    // Nothing slides in behind a finger: what it moved is where it is.
+                    before?.arrives = false
+                }
             } else {
                 before = Observer.Before(mark: latest, floor: 0, patience: 0, quiet: 0)
             }
@@ -483,6 +497,12 @@ final class Pilot {
             let observing = Date()
             observation = Observer.observe(options, after: before)
             add("observe", since: observing)
+        }
+        // The last touch came back as the finger lifted. By now the daemon has said how it went.
+        do {
+            try MDPilotPrivate.waitUntilDelivered()
+        } catch {
+            failure = failure ?? "\(request.actions.last?.kind.rawValue ?? "touch"): \(error.localizedDescription)"
         }
         laps["lookFirst"] = Automation.lookingFirst.rounded()
         laps["shots"] = Observer.shots

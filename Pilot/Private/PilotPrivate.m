@@ -88,6 +88,17 @@ extern const char *_Nullable _protocol_getMethodTypeEncoding(Protocol *protocol,
 - (id)daemonProxy;
 @end
 
+/// A gesture that has been sent and not yet answered for.
+@interface MDPendingGesture : NSObject
+@property(nonatomic, strong) dispatch_semaphore_t done;
+@property(atomic, strong, nullable) NSError *failure;
+@end
+
+@implementation MDPendingGesture
+@end
+
+static MDPendingGesture *MDPending;
+
 static NSString *const MDErrorDomain = @"org.kaizosha.mind.Pilot";
 static NSString *MDScreenshotClassName = @"-";
 
@@ -165,11 +176,81 @@ static void MDSetError(NSError **error, NSString *message) {
                      offsets:(NSArray<NSArray<NSNumber *> *> *)offsets
                  orientation:(UIInterfaceOrientation)orientation
                        error:(NSError **)error {
+  // The daemon performs one gesture at a time, and refuses another until it has answered for the last.
+  if (![self waitUntilDelivered:error]) {
+    return NO;
+  }
+  id<MDSynthesizedEventRecord> record = [self recordForTouchPaths:paths offsets:offsets orientation:orientation error:error];
+  if (record == nil) {
+    return NO;
+  }
+  NSTimeInterval length = 0;
+  for (NSArray<NSNumber *> *times in offsets) {
+    length = MAX(length, times.lastObject.doubleValue);
+  }
+  return [self send:record lasting:length error:error];
+}
+
+/// The call that sends a gesture comes back only when the daemon says it was delivered, about a quarter
+/// of a second after the gesture has ended. So it is made on a thread of its own, and waited for here
+/// only as long as the gesture itself lasts.
++ (BOOL)send:(id<MDSynthesizedEventRecord>)record lasting:(NSTimeInterval)length error:(NSError **)error {
+  static dispatch_queue_t queue;
+  static dispatch_once_t once;
+  dispatch_once(&once, ^{
+    queue = dispatch_queue_create("org.kaizosha.mind.Pilot.hands", DISPATCH_QUEUE_SERIAL);
+  });
+  MDPendingGesture *pending = [MDPendingGesture new];
+  pending.done = dispatch_semaphore_create(0);
+  dispatch_async(queue, ^{
+    NSError *failure = nil;
+    if (![self synthesize:record error:&failure]) {
+      pending.failure = failure ?: MDError(@"The touch was not delivered.");
+    }
+    dispatch_semaphore_signal(pending.done);
+  });
+  // A moment is allowed for it to begin.
+  if (dispatch_semaphore_wait(pending.done, dispatch_time(DISPATCH_TIME_NOW, (int64_t)((length + 0.02) * NSEC_PER_SEC))) != 0) {
+    MDPending = pending;
+    return YES;
+  }
+  if (pending.failure != nil) {
+    if (error != NULL) {
+      *error = pending.failure;
+    }
+    return NO;
+  }
+  return YES;
+}
+
++ (BOOL)waitUntilDelivered:(NSError **)error {
+  MDPendingGesture *pending = MDPending;
+  if (pending == nil) {
+    return YES;
+  }
+  MDPending = nil;
+  if (dispatch_semaphore_wait(pending.done, dispatch_time(DISPATCH_TIME_NOW, 30 * NSEC_PER_SEC)) != 0) {
+    MDSetError(error, @"The touch was not delivered in time.");
+    return NO;
+  }
+  if (pending.failure != nil) {
+    if (error != NULL) {
+      *error = pending.failure;
+    }
+    return NO;
+  }
+  return YES;
+}
+
++ (nullable id<MDSynthesizedEventRecord>)recordForTouchPaths:(NSArray<NSArray<NSValue *> *> *)paths
+                                                     offsets:(NSArray<NSArray<NSNumber *> *> *)offsets
+                                                 orientation:(UIInterfaceOrientation)orientation
+                                                       error:(NSError **)error {
   Class recordClass = NSClassFromString(@"XCSynthesizedEventRecord");
   Class pathClass = NSClassFromString(@"XCPointerEventPath");
   if (recordClass == Nil || pathClass == Nil) {
     MDSetError(error, @"This Xcode has no XCSynthesizedEventRecord.");
-    return NO;
+    return nil;
   }
   id<MDSynthesizedEventRecord> record = [(id<MDSynthesizedEventRecord>)[recordClass alloc] initWithName:@"mind touch" interfaceOrientation:orientation];
   for (NSUInteger index = 0; index < paths.count; index++) {
@@ -177,21 +258,28 @@ static void MDSetError(NSError **error, NSString *message) {
     NSArray<NSNumber *> *times = offsets[index];
     if (points.count < 2 || points.count != times.count) {
       MDSetError(error, @"A touch needs a point to start at and a point to lift at.");
-      return NO;
+      return nil;
     }
     id<MDPointerEventPath> path = [(id<MDPointerEventPath>)[pathClass alloc] initForTouchAtPoint:points[0].CGPointValue offset:times[0].doubleValue];
+    BOOL moved = NO;
     for (NSUInteger step = 1; step < points.count; step++) {
-      if (!CGPointEqualToPoint(points[step].CGPointValue, points[step - 1].CGPointValue)) {
+      // A finger that has moved and then rests is told so: left unsaid, the move before is drawn out
+      // until the finger lifts, and what was dragged is flung.
+      if (!CGPointEqualToPoint(points[step].CGPointValue, points[step - 1].CGPointValue) || moved) {
         [path moveToPoint:points[step].CGPointValue atOffset:times[step].doubleValue];
+        moved = YES;
       }
     }
     [path liftUpAtOffset:times.lastObject.doubleValue];
     [record addPointerEventPath:path];
   }
-  return [self synthesize:record error:error];
+  return record;
 }
 
 + (BOOL)typeText:(NSString *)text typingSpeed:(NSUInteger)speed error:(NSError **)error {
+  if (![self waitUntilDelivered:error]) {
+    return NO;
+  }
   Class recordClass = NSClassFromString(@"XCSynthesizedEventRecord");
   Class pathClass = NSClassFromString(@"XCPointerEventPath");
   if (recordClass == Nil || pathClass == Nil) {
@@ -202,6 +290,7 @@ static void MDSetError(NSError **error, NSString *message) {
   id<MDPointerEventPath> path = [(id<MDPointerEventPath>)[pathClass alloc] initForTextInput];
   [path typeText:text atOffset:0 typingSpeed:speed shouldRedact:NO];
   [record addPointerEventPath:path];
+  // Typing is waited for to the end: that it was all delivered is worth knowing before the screen is read.
   return [self synthesize:record error:error];
 }
 
@@ -455,6 +544,21 @@ static void MDSetError(NSError **error, NSString *message) {
   } @catch (NSException *exception) {
     MDSetError(error, [NSString stringWithFormat:@"%@: %@", exception.name, exception.reason ?: @""]);
     return nil;
+  }
+}
+
++ (NSString *)snapshotRequest {
+  @try {
+    id<MDAccessibilityInterface> accessibility = [self accessibility];
+    Class snapshotClass = NSClassFromString(@"XCElementSnapshot");
+    NSArray *attributes = nil;
+    if ([snapshotClass respondsToSelector:@selector(sanitizedElementSnapshotHierarchyAttributesForAttributes:isMacOS:)]) {
+      attributes = [(id<MDElementSnapshotClass>)snapshotClass sanitizedElementSnapshotHierarchyAttributesForAttributes:nil isMacOS:NO];
+    }
+    NSDictionary *parameters = [accessibility respondsToSelector:@selector(defaultParameters)] ? [accessibility defaultParameters] : @{};
+    return [NSString stringWithFormat:@"attributes=%@ parameters=%@", [attributes componentsJoinedByString:@","], parameters];
+  } @catch (NSException *exception) {
+    return exception.reason ?: @"-";
   }
 }
 

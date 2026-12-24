@@ -82,8 +82,10 @@ Keep Conversations, in Preferences, turns the keeping off. What is already kept 
 
 - **`Pilot.swift`** Starts the server, knows the app by its key, routes requests, keeps a diary, and watches itself: one that has been stuck on a step too long leaves, to be started afresh.
 - **`HTTPServer.swift`** A small server on the loopback interface, written for this.
-- **`Observer.swift`** Reads the screen: asks the accessibility system for a snapshot of the app in front, flattens it to the elements worth naming, marks what is covered, and takes the screenshot.
-- **`Automation.swift`** Does the actions: taps, presses, swipes, typing, keys, buttons, opening apps and addresses.
+- **`Observer.swift`** Reads the screen: waits for it to come to rest, asks the accessibility system for a snapshot of the app in front, flattens it to the elements worth naming, marks what is covered, and takes the screenshot.
+- **`Automation.swift`** Does the actions: taps, presses, swipes, typing, keys, buttons, opening apps and addresses. It also says how long the screen is to be given after each.
+- **`Shared/Pilot/Settling.swift`** Decides when a screen has come to rest, from small pictures of it: still, unchanged, or moving without end. It knows nothing of the screen itself, so the unit tests play it pictures.
+- **`Shared/Pilot/Stroke.swift`** The way a finger takes: straight across, to fling what it drags, or slowing to a creep, to put it down. [PILOT.md](PILOT.md#how-it-touches) says why.
 - **`Private/PilotPrivate.m`** The few places where XCTest's public face is not enough, in Objective-C: synthesizing touches at a point, the snapshot, the screenshot. Classes are looked up by name; nothing private is linked.
 
 ## What they say to each other

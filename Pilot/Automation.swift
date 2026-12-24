@@ -3,7 +3,9 @@ import XCTest
 
 /// The Pilot's hands. Touches and typing go straight to the test daemon as event
 /// records, which is several times quicker than XCUIElement's own tap(): no
-/// element is looked up and nothing waits for the app to go idle.
+/// element is looked up and nothing waits for the app to go idle. A touch comes
+/// back as the finger lifts, and the screen is watched while the daemon makes up
+/// its mind that it was delivered.
 /// A careful action stopped short of a control with this label.
 struct Held: Error {
     var label: String
@@ -36,6 +38,9 @@ enum Automation {
     static func perform(_ action: PilotAction) throws -> String {
         alreadyDone = false
         defer { askerInFront = false }
+        // A touch comes back as the finger lifts, before the daemon has said it was delivered. What the
+        // action before still owes is heard out before anything more is done.
+        try MDPilotPrivate.waitUntilDelivered()
         switch action.kind {
         case .tap:
             let point = try point(action.x, action.y)
@@ -46,6 +51,7 @@ enum Automation {
             let point = try point(action.x, action.y)
             try lookFirst(action, at: point)
             try touch([(point, 0), (point, 0.04)])
+            try MDPilotPrivate.waitUntilDelivered()
             Thread.sleep(forTimeInterval: 0.06)
             try touch([(point, 0), (point, 0.04)])
             return "Double-tapped \(describe(point))."
@@ -58,11 +64,14 @@ enum Automation {
             let from = try point(action.x, action.y)
             let to = try point(action.x2, action.y2)
             let seconds = min(max(action.duration ?? 0.18, 0.05), 10)
-            var path = [(from, 0.0), (to, seconds)]
+            // With a rest at its end the finger puts down what it drags. With none it lets go at speed.
+            let way: [Stroke.Step]
             if let hold = action.hold, hold > 0 {
-                path.append((to, seconds + min(hold, 5)))
+                way = Stroke.placing(from: (from.x, from.y), to: (to.x, to.y), seconds: seconds, rest: min(hold, 5))
+            } else {
+                way = Stroke.flinging(from: (from.x, from.y), to: (to.x, to.y), seconds: seconds)
             }
-            try touch(path)
+            try touch(way.map { (CGPoint(x: $0.x, y: $0.y), $0.time) })
             return "Swiped \(describe(from)) to \(describe(to))."
         case .type:
             guard let text = action.text, !text.isEmpty else {
@@ -130,6 +139,10 @@ enum Automation {
     /// How long to give the screen after an action, in seconds: floor is the least before it may be called
     /// still, patience how long to wait for it to start changing at all, and quiet how long it must hold
     /// still after only a small change, which is often the first sign of a larger one.
+    ///
+    /// A touch is timed from when the finger lifts, and not from when the daemon says it was delivered, a
+    /// fifth of a second later. Its patience has that fifth added, so that an app slow to answer is given
+    /// as long as it ever was.
     static func pacing(after action: PilotAction) -> (floor: Double, patience: Double, quiet: Double) {
         if alreadyDone {
             return (0, 0.1, 0.12)
@@ -138,8 +151,8 @@ enum Automation {
             return (0.06, 0, 0)
         }
         return switch action.kind {
-        case .tap, .doubleTap, .longPress: (0.1, 0.6, 0.35)
-        case .swipe: (0.15, 0.4, 0.12)
+        case .tap, .doubleTap, .longPress: (0.1, 0.8, 0.35)
+        case .swipe: (0.15, 0.6, 0.12)
         case .type, .key: (0.03, 0.25, 0.3)
         case .button, .openApp, .openURL: (0.2, 1.0, 0.35)
         case .siri: (1.0, 2.5, 0.5)

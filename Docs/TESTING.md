@@ -10,7 +10,7 @@ Scripts/check pictures   # a picture of every screen
 
 | What | Where | What it covers |
 |---|---|---|
-| Unit tests | `Tests/` | The agent's loop against scripted engines and a scripted Pilot; both wire formats, from recorded streams; the Operator's care, where it puts a question and when a tap waits for the Live Activity to close; what the Live Activity shows, and that an answer given in it reaches only the question it was shown for; the screen as text; the name, attention, echo and pauses of the voice; JSON that keeps its order and digits; conversations as they are kept, ordered, searched and taken up again, and what a model is told of one it is new to; Home's columns and what a card says. |
+| Unit tests | `Tests/` | The agent's loop against scripted engines and a scripted Pilot; both wire formats, from recorded streams; the Operator's care, where it puts a question and when a tap waits for the Live Activity to close; what the Live Activity shows, and that an answer given in it reaches only the question it was shown for; the screen as text; the name, attention, echo and pauses of the voice; JSON that keeps its order and digits; conversations as they are kept, ordered, searched and taken up again, and what a model is told of one it is new to; Home's columns and what a card says; when a screen has come to rest, played as pictures; the way a finger takes to put down what it drags. |
 | UI tests | `UITests/LaunchTests.swift` | The kit's rules (the opening, Start, How to Use, turning), then the app's own: Start leads on to Home, the opening gives way to Home from then on, what is typed is asked, kept and taken up again, search, arranging Home, renaming, pinning and deleting, every page of Preferences, what is new after an update, the quick action under the icon, that the Pilot's mark stays readable under every sheet, and the question before a risky step: refused by its button, refused by closing the sheet, allowed only by its own button. |
 | UI tests | `UITests/LiveActivityTests.swift` | The Live Activity's buttons, pressed in the list pulled down over the Home Screen: Mic Off pauses the session and keeps the activity, Mic On carries it on, the cross ends it, a paused session outlives the app, which the system starts again for the button, and a question put while the app is behind is allowed there and refused there. The microphone is acted out (`MIND_VOICE=pretend`). |
 | Screen tour | `UITests/ScreenTour.swift` | Walks every screen and keeps a picture of each. Skipped unless a folder is named for the pictures. |
@@ -31,7 +31,7 @@ Scripts/pilot try phone
 
 With more than one iPhone paired, name the one you mean: part of its name, or its identifier from `Scripts/pilot devices`. A name that fits an iPhone and a simulator alike is refused, never guessed at.
 
-`try` needs no key. `Scripts/rehearse.py` stands in for a model: it speaks enough of the chat-completions protocol for mind. to work against it, and "decides" by fixed rules about what is on the screen. On an iPhone its task is to open Calculator and add 2 and 3, which reads and changes nothing of yours.
+`try` needs no key. `Scripts/rehearse.py` stands in for a model: it speaks enough of the chat-completions protocol for mind. to work against it, and "decides" by fixed rules about what is on the screen. On an iPhone its task is to open Calculator and add 2 and 3, which reads and changes nothing of yours. A trial is not kept as a conversation, and reads none of yours.
 
 Its scenes, named as the model in Preferences, under Model, Server:
 
@@ -77,6 +77,7 @@ For a trial that does not need the real room, use `MIND_DEAF=1`: an open microph
 
 - Look at the screen before taking the phone for a trial, and do not start one while iOS is asking something.
 - Use tasks that read or change nothing of anyone's: Calculator, Clock, Settings read-only.
+- Ask only for apps that are on the phone. Asked for one that has been removed, iOS offers to restore it, and while that offer is up a mind. that has just been opened cannot be seen by the Pilot: only a hand on the phone closes it.
 - A trial that locks the phone has to be the last one.
 - Leave the microphone closed when you are done.
 
