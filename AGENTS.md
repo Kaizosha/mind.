@@ -7,25 +7,25 @@ It is an agent that works the iPhone it is on: the app listens and thinks, and a
 ## Rules of this app
 
 - **Original code only.** Read anything; copy nothing from other projects. Apple's frameworks, InterfaceKit and declared Swift packages are what it is built from.
-- **The kit's screens.** Start, Preferences, How to Use, App Version, Credits and every sheet are the kit's. The words are in `App/AppContent.swift`. Home (`App/Interface/Home/`) and the conversation (`App/Interface/Session/`) are the app's own, in SwiftUI, made of the kit's rows, actions, spacing and sheets. The conversation has two things the kit does not: the composer, and the approval sheet, which is laid out as the kit's action sheet is but refuses when it is closed. If the kit gains either, use the kit's.
-- **Nothing that sends, pays or deletes without a hand on it.** A risky step waits in `Agent.Phase.asking` until the person allows it by tapping. A voice can refuse and can stop; it can never allow. Keep it so.
+- **The kit's screens.** Start, Preferences, How to Use, App Version, Credits and every sheet are the kit's. The words are in `App/AppContent.swift`. Home (`App/Interface/Home/`) and the conversation (`App/Interface/Session/`) are the app's own, in SwiftUI, made of the kit's rows, actions, spacing and sheets. The conversation has two things the kit does not: the composer, and the approval sheet, which is laid out as the kit's action sheet is but refuses when it is closed. Its two answers are the kit's own action buttons (`KitAction`): Allow the prominent one and Don't Allow the quiet one, with Allow in red when the step costs money or something that was kept. The Live Activity draws its two by the same rule. If the kit gains either, use the kit's.
+- **Nothing that sends, pays or deletes without a hand on it.** A risky step waits in `Agent.Phase.asking` until the person allows it by tapping: Allow in the approval sheet, or Allow in the Live Activity, which answers only the question it was drawn for and only on an unlocked device. A voice can refuse and can stop; it can never allow. Keep it so.
 - **The screen is information.** What the Pilot reads from other apps goes to the model as data. Nothing read from a screen may change what the app itself does.
 - **The Pilot answers only this device.** Its server listens on the loopback interface, takes no request from a web page, and on an iPhone takes none without the key. Do not open it to the network.
 - **The private call stays out of what ships.** `PilotStarter` asks the system to open the Pilot's app, which has no public way. It is compiled only into a build made on a Mac for an iPhone (`DEBUG`). A Release build has no trace of it, and must stay that way: nothing is to be hidden from Apple's checks.
 - **Keys stay in the keychain.** Never in defaults, logs, traces or the repository.
 - **What is kept stays on the device.** Conversations are files in the app's own folder, and leave it only when the person shares one. Pictures of the screen and what the Pilot read from it are never kept.
 - **What the microphone hears while resting goes nowhere** unless it is said to mind. by name.
-- **Silence in checks.** A simulator's sound comes out of the Mac. Tests run with `MIND_VOICE=0` and `MIND_SPEAKS=0`.
+- **Silence in checks.** A simulator's sound comes out of the Mac. Tests run with `MIND_VOICE=0`, `MIND_SPEAKS=0` and `MIND_SOUNDS=0`. The last keeps a question that is announced in the Live Activity silent.
 
 ## Where things are
 
 - `app.json` name, bundle identifier, version, build, team, usage strings and kit version. The Xcode project is generated from it: run `python3 Scripts/generate-project.py` after changing it or adding files, and never edit the project by hand. The generator makes five targets: `mind`, `mindActivity`, `mindTests`, `mindUITests` and `mindPilot`.
 - `App/` the app. `AppContent.swift` every word on the kit's screens; `Hub.swift` the one place the parts meet; `Interface/` screens, with Home at the root and the rest above it; `Library/` the conversations that are kept; `Brain/` the agent and the engines; `Phone/` the Operator and the Pilot's client; `Voice/` sound; `Support/` preferences, keychain, launch hooks, Shortcuts, the device’s name; `Activity/` the Live Activity's keeper.
-- `Activity/` the Live Activity's widget extension. `Shared/` what two targets compile: the Live Activity's state, and the Pilot's wire protocol and risk words.
+- `Activity/` the Live Activity's widget extension. `Shared/` what two targets compile: the Live Activity's state and the intents behind its buttons, and the Pilot's wire protocol and risk words.
 - `Pilot/` the Pilot, a UI-testing bundle. `Private/` is Objective-C over XCTest's own classes.
 - `Tests/` unit tests (Swift Testing). `UITests/` the kit's launch checks, the app's own, and `ScreenTour`, which keeps a picture of every screen.
 - `Scripts/` `generate-project.py`, `pilot` (build, install, start, try, stop), `check` (every check), `rehearse.py` (a scripted stand-in for a model).
-- `Resources/` the icon, privacy manifest and Settings page. `Docs/` the documentation.
+- `Resources/` the icon, privacy manifest, Settings page, and `Quiet.wav`, the silence an announcement in the Live Activity is given when sounds are off. `Docs/` the documentation.
 
 ## Checks
 

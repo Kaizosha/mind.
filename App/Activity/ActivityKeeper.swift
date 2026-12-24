@@ -32,11 +32,18 @@ final class ActivityKeeper {
     var again: () -> Void = {}
     private var attempts = 0
     private var retrying: Task<Void, Never>?
+    /// Whether a new question comes with the system's sound, as a notification does. Without, it comes silently.
+    var sounds = true
 
     private nonisolated static let life: TimeInterval = 120
 
     /// Whether the person lets this app show Live Activities at all.
     var isAllowed: Bool { ActivityAuthorizationInfo().areActivitiesEnabled }
+
+    /// Whether an activity is on the screen now, for a question to be put in.
+    var isShowing: Bool {
+        current.map { Self.isUp($0) } ?? false
+    }
 
     /// Takes up what an earlier run of the app left on the screen, so that it is brought up to date or
     /// ended from here, and ends any others. Gives what the one taken up says: a session whose microphone
@@ -58,8 +65,11 @@ final class ActivityKeeper {
     }
 
     /// Shows this state, or with nil, nothing.
-    /// - Parameter inFront: Whether the app is on the screen, which is the only time an activity can start.
-    func show(_ state: State?, inFront: Bool) {
+    /// - Parameters:
+    ///   - inFront: Whether the app is on the screen, which is the only time an activity can start.
+    ///   - announcing: Whether a new question may be announced. One that mind is coming to the front to
+    ///     ask in its own sheet is not: it would open over the app being left, and be gone again.
+    func show(_ state: State?, inFront: Bool, announcing: Bool = true) {
         guard let state else {
             settle()
             end()
@@ -75,8 +85,12 @@ final class ActivityKeeper {
         }
         if let current {
             guard state != shown else { return }
+            // A question that was not there before is announced when the app is behind: the Dynamic Island
+            // opens with it and the Lock Screen lights, so that it can be answered where the person is.
+            let asks = announcing && !inFront && state.phase == .asking && state.question != nil && state.question != shown?.question
             shown = state
-            send { await Self.update(current, to: state) }
+            let sounds = sounds
+            send { await Self.update(current, to: state, announcing: asks ? sounds : nil) }
         } else if inFront, isAllowed {
             do {
                 let content = ActivityContent(state: state, staleDate: Self.staleDate(for: state))
@@ -181,9 +195,20 @@ final class ActivityKeeper {
         state.phase == .muted ? nil : Date().addingTimeInterval(life)
     }
 
-    private nonisolated static func update(_ id: String, to state: State) async {
+    /// A sound file that holds silence. An announcement has to name a sound, and has no way to name none.
+    nonisolated static let quiet = "Quiet.wav"
+
+    /// - Parameter announcing: With a value the update is announced, as a notification is. True gives it
+    ///   the system's sound; false keeps it silent.
+    private nonisolated static func update(_ id: String, to state: State, announcing: Bool? = nil) async {
         for activity in Activity<MindActivityAttributes>.activities where activity.id == id {
-            await activity.update(ActivityContent(state: state, staleDate: staleDate(for: state)))
+            let content = ActivityContent(state: state, staleDate: staleDate(for: state))
+            if let announcing {
+                let alert = AlertConfiguration(title: "Allow this?", body: "\(state.line)", sound: announcing ? .default : .named(quiet))
+                await activity.update(content, alertConfiguration: alert)
+            } else {
+                await activity.update(content)
+            }
         }
     }
 

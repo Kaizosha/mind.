@@ -4,6 +4,10 @@ import SwiftUI
 /// Asks the person about a step that cannot be taken back. It is laid out as the kit's own question
 /// sheets are, with one difference that matters here: both answers are buttons, and closing the sheet any
 /// other way is a refusal.
+///
+/// The two answers are told apart by a rule, and the Live Activity keeps the same one. Allow is the
+/// filled button and Don’t Allow the quiet one. When the step costs money or something that was kept,
+/// Allow is filled in red.
 struct ApprovalSheet: View {
     var approval: Approval
     var decide: (Bool) -> Void
@@ -12,7 +16,7 @@ struct ApprovalSheet: View {
         NavigationStack {
             ScrollView {
                 VStack(spacing: 12) {
-                    Text(approval.app.isEmpty ? approval.action : "\(approval.action) in \(approval.app)")
+                    Text(approval.question)
                         .font(.system(.title3, design: .serif))
                         .multilineTextAlignment(.center)
                         .fixedSize(horizontal: false, vertical: true)
@@ -32,10 +36,10 @@ struct ApprovalSheet: View {
             .navigationBarTitleDisplayMode(.inline)
             .safeAreaBar(edge: .bottom) {
                 VStack(spacing: InterfaceLayout.rowSpacing) {
-                    InterfaceSegmentAction("Allow", symbol: "checkmark", identifier: "approval.allow") {
+                    KitAction(title: "Allow", symbol: "checkmark", warns: approval.weight.costs, identifier: "approval.allow") {
                         decide(true)
                     }
-                    InterfaceSegmentAction("Don’t Allow", symbol: "xmark", role: .cancel, identifier: "approval.refuse") {
+                    KitAction(title: "Don’t Allow", symbol: "xmark", style: .quiet, identifier: "approval.refuse") {
                         decide(false)
                     }
                 }

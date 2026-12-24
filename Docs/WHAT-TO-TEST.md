@@ -23,6 +23,10 @@ New in this build: pausing
 - Tap the cross: the activity goes.
 - In the app, tap the microphone button while it listens: it shows a crossed microphone, and the Live Activity stays. Touch and hold it for End the Session.
 
+New in this build: asking
+- A conversation grows from the bottom: the newest line is just above where you type.
+- The question before a risky step has a filled Allow and a quiet Don't Allow. Allow is red when the step pays or deletes.
+
 A model
 - Preferences, Model: choose Claude and paste an API key, or choose Apple to use the model on this iPhone with no key.
 
@@ -37,5 +41,6 @@ Preferences
 With the Pilot installed from a Mac
 - Open mindPilot-Runner from the Home Screen: it shows an empty window, then mind. comes back.
 - Ask "Open Calculator and add 2 and 3". Watch it work, and check the Live Activity on the Lock Screen.
-- Ask for something that deletes, such as a note you made for this: it must stop and ask first. Refuse, and nothing is deleted.
+- Ask for something that deletes, such as a note you made for this: it must stop and ask first. With another app in front the question comes in the Dynamic Island, with Allow in red. Tap Don't Allow there: nothing is deleted, and mind. does not open.
+- Ask again and leave the question unanswered: after a quarter of a minute mind. opens and asks in its own sheet.
 - Open mind. while it is working another app: the work pauses until you tap Continue.

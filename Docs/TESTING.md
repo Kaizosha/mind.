@@ -10,13 +10,13 @@ Scripts/check pictures   # a picture of every screen
 
 | What | Where | What it covers |
 |---|---|---|
-| Unit tests | `Tests/` | The agent's loop against scripted engines and a scripted Pilot; both wire formats, from recorded streams; the Operator's care; the screen as text; the name, attention, echo and pauses of the voice; JSON that keeps its order and digits; conversations as they are kept, ordered, searched and taken up again, and what a model is told of one it is new to; Home's columns and what a card says. |
+| Unit tests | `Tests/` | The agent's loop against scripted engines and a scripted Pilot; both wire formats, from recorded streams; the Operator's care, where it puts a question and when a tap waits for the Live Activity to close; what the Live Activity shows, and that an answer given in it reaches only the question it was shown for; the screen as text; the name, attention, echo and pauses of the voice; JSON that keeps its order and digits; conversations as they are kept, ordered, searched and taken up again, and what a model is told of one it is new to; Home's columns and what a card says. |
 | UI tests | `UITests/LaunchTests.swift` | The kit's rules (the opening, Start, How to Use, turning), then the app's own: Start leads on to Home, the opening gives way to Home from then on, what is typed is asked, kept and taken up again, search, arranging Home, renaming, pinning and deleting, every page of Preferences, what is new after an update, the quick action under the icon, that the Pilot's mark stays readable under every sheet, and the question before a risky step: refused by its button, refused by closing the sheet, allowed only by its own button. |
-| UI tests | `UITests/LiveActivityTests.swift` | The Live Activity's buttons, pressed in the list pulled down over the Home Screen: Mic Off pauses the session and keeps the activity, Mic On carries it on, the cross ends it, and a paused session outlives the app, which the system starts again for the button. The microphone is acted out (`MIND_VOICE=pretend`). |
+| UI tests | `UITests/LiveActivityTests.swift` | The Live Activity's buttons, pressed in the list pulled down over the Home Screen: Mic Off pauses the session and keeps the activity, Mic On carries it on, the cross ends it, a paused session outlives the app, which the system starts again for the button, and a question put while the app is behind is allowed there and refused there. The microphone is acted out (`MIND_VOICE=pretend`). |
 | Screen tour | `UITests/ScreenTour.swift` | Walks every screen and keeps a picture of each. Skipped unless a folder is named for the pictures. |
 | The Pilot | `mindPilot` scheme | Built, so that it compiles. It is tried for real with `Scripts/pilot`. |
 
-The UI tests launch the app with `MIND_VOICE=0` and `MIND_SPEAKS=0` and a server with no address: nothing asks for the microphone, nothing is said out of the Mac, and nothing is sent anywhere. They also set `MIND_LIBRARY`, so that no conversation is read from the simulator or left on it, and Home is arranged as on a new install whatever an earlier run chose. One check is the exception: the quick action under the icon is chosen on the Home Screen, where the system starts the app with nothing given to it. It asks nothing. The Live Activity's tests use `MIND_VOICE=pretend`, and `Scripts/check` first refuses the app the simulator's microphone, which is the Mac's: when the system starts the app again for a button it has no command line, and must find no leave to listen.
+The UI tests launch the app with `MIND_VOICE=0`, `MIND_SPEAKS=0` and `MIND_SOUNDS=0` and a server with no address: nothing asks for the microphone, nothing is said or sounded out of the Mac, and nothing is sent anywhere. They also set `MIND_LIBRARY`, so that no conversation is read from the simulator or left on it, and Home is arranged as on a new install whatever an earlier run chose. One check is the exception: the quick action under the icon is chosen on the Home Screen, where the system starts the app with nothing given to it. It asks nothing. The Live Activity's tests use `MIND_VOICE=pretend`, and `Scripts/check` first refuses the app the simulator's microphone, which is the Mac's: when the system starts the app again for a button it has no command line, and must find no leave to listen.
 
 The simulators are named `mind iPhone` and `mind iPad`. Ask for them by name, never as `booted`.
 
@@ -42,6 +42,8 @@ Its scenes, named as the model in Preferences, under Model, Server:
 | `browse` | Opens a page in Safari and types an address. |
 | `contact` | Goes to delete the simulator's sample contact, which mind. has to ask about first. Say no and nothing is deleted. For a simulator. |
 
+`contact` is also the way to see a question in the Live Activity. Its two risky steps are low on the screen, so with the Pilot started both are asked in the Dynamic Island, over Contacts. Allow the first and Contacts asks its own question. Refuse the second and nothing is deleted.
+
 ## Hooks
 
 Set in the environment when the app is launched, by Xcode, `simctl` or `devicectl`. They last for that one run and are never saved. `App/Support/Launch.swift` is the full list.
@@ -54,12 +56,14 @@ Set in the environment when the app is launched, by Xcode, `simctl` or `devicect
 | `MIND_VOICE=0` | The microphone is never opened. |
 | `MIND_VOICE=pretend` | Listening is acted out and no microphone is opened: everything on the screen and in the Live Activity goes as if it listened. |
 | `MIND_SPEAKS=0` | Nothing is said aloud. |
+| `MIND_SOUNDS=0` | No sounds on waking and resting, and a question announced in the Live Activity comes silently. |
 | `MIND_DEAF=1` | The room is not heard at all, only words put in with `MIND_HEARS`. |
 | `MIND_HEARS="2:mind, open the Clock"` | Takes these words as if said that many seconds in, through the same road as the microphone's. |
 | `MIND_PLAYS="5:what time is it"` | Says these words out of the iPhone's own speaker, to try the whole chain of sound. |
 | `MIND_AFTER`, `MIND_LINGER`, `MIND_GATE`, `MIND_ECHO` | The quiet spell, its length, the voice gate, and how the echo is kept out. |
-| `MIND_TRACE=1` | Writes `Documents/trace.json` after each request. |
+| `MIND_TRACE=1` | Writes `Documents/trace.json` after each request. Its journal has a line for each trip to the Pilot, and one for each question: where it was put, what was answered, and how long that took. |
 | `MIND_ASKS="Tap “Send”\|Messages"` | Shows the question asked before a risky step, with nothing behind it, to check that screen. Debug builds only. |
+| `MIND_ASKS_AFTER=5` | Puts that question this many seconds after the app is up, and not at once: time to leave the app, so that it is asked in the Live Activity. Debug builds only. |
 | `MIND_LIBRARY=none` | Conversations last as long as the app runs: none is read from the device and none is left on it. Home's arrangement is the run's own too. |
 | `MIND_LIBRARY=sample` | The same, and the run begins with conversations that were made up. Debug builds only. |
 | `MIND_START=1`, `MIND_START=0` | Start is shown, or passed over, whatever the app remembers. Nothing is remembered of it from such a run. |
@@ -81,3 +85,5 @@ For a trial that does not need the real room, use `MIND_DEAF=1`: an open microph
 Honest gaps: Home with many hundreds of conversations, where every card of a heading is laid out at once; VoiceOver through Home, by hand; an iPad as the phone being worked; Bluetooth headsets and calls arriving mid-task; the Action Button; how much battery an open microphone costs over a day.
 
 Mic On in the Live Activity, on an iPhone with the real microphone and the app asleep or ended. The tests press the buttons in a simulator with a microphone that is acted out, which proves the buttons, the pause and the app being started for a button. Whether iOS opens the real microphone from the Lock Screen every time can only be found by pressing it on an iPhone. When it will not, the activity says to open the app, and opening it turns the microphone on.
+
+A question in the Live Activity, on an iPhone. In a simulator, with the real Pilot and a stand-in for the model, it was asked in the Dynamic Island over another app and allowed there, refused there, and left unanswered until mind. came forward; and a step at the top of the screen was asked about in mind.'s own sheet. What a simulator cannot say: how long an iPhone keeps the island open (a little over six seconds in the simulator, and `Operator.showing` allows seven and a half), Allow on a locked iPhone, which should ask for Face ID or the passcode first, an iPhone with no Dynamic Island, where the question comes as a banner, and the sound of the announcement, which the checks keep silent.

@@ -44,4 +44,42 @@ enum Risk {
     static func holdsReturnKey(_ label: String) -> Bool {
         returnKeys.contains(label.lowercased().trimmingCharacters(in: .whitespaces))
     }
+
+    /// What a step that is held does, as far as its label tells. It decides how the question about it is
+    /// drawn: a step that costs money, or something that was kept, is asked about in red.
+    enum Weight: String, Codable, Sendable, CaseIterable {
+        /// Something goes out: a message, a post, a call, a form.
+        case sends
+        /// Money moves.
+        case spends
+        /// Something is deleted, reset or signed out of.
+        case destroys
+
+        /// Whether allowing it costs what does not come back: money, or what was kept.
+        var costs: Bool { self != .sends }
+    }
+
+    /// The words and phrases above that move money.
+    static let spending: Set<String> = [
+        "pay", "buy", "purchase", "checkout", "subscribe", "donate", "transfer", "withdraw", "deposit", "sell",
+        "place order", "check out", "order now", "book now", "reserve now",
+    ]
+
+    /// The words and phrases above that take away something that was kept.
+    static let destroying: Set<String> = [
+        "delete", "erase", "uninstall", "wipe", "discard", "reset", "sign out", "log out", "clear all", "erase all",
+        "empty trash", "remove account", "reset all", "factory reset", "turn off find my",
+    ]
+
+    /// What the step this label names does. Of several things it says, the heaviest counts: a button that
+    /// says Send and Delete destroys. A label with none of the words in it only sends.
+    static func weight(of label: String) -> Weight {
+        let lowered = label.lowercased()
+        var found = Set(lowered.split(whereSeparator: { !$0.isLetter }).map(String.init))
+        found.formUnion(phrases.filter { lowered.contains($0) })
+        if !found.isDisjoint(with: destroying) {
+            return .destroys
+        }
+        return found.isDisjoint(with: spending) ? .sends : .spends
+    }
 }

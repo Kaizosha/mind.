@@ -16,6 +16,7 @@ struct OperatorTests {
     static func ready(
         confirms: Bool = true,
         inFront: Bool = false,
+        inPlace: Bool = false,
         answers: [Bool] = [],
         _ answer: @escaping @Sendable (PilotRequest, Int) throws -> PilotResponse
     ) async throws -> (Operator, FakePilot, Asked) {
@@ -26,6 +27,8 @@ struct OperatorTests {
         let worker = Operator(pilot: pilot, ownBundle: "org.kaizosha.mind")
         worker.options.confirms = confirms
         worker.ask = { approval in asked.answer(approval) }
+        // With a Live Activity up, the person is asked where they are.
+        worker.asksInPlace = { inPlace }
         // It looks while another app is in front, which is when there is a screen to read.
         worker.isInFront = { false }
         _ = try await worker.look()
@@ -314,6 +317,156 @@ struct OperatorTests {
         #expect(result.screen?.text.contains("Back") == true)
     }
 
+    // MARK: Asked where the person is
+
+    @Test func withTheLiveActivityUpItAsksWithoutLeavingTheApp() async throws {
+        let (worker, pilot, asked) = try await Self.ready(inPlace: true, answers: [true]) { request, _ in Fixture.done(request, screen: chat) }
+        let result = try await worker.perform([Fixture.call("tap", ["element": 2], id: "send")])
+        #expect(asked.questions.map(\.question) == ["Tap “Send” in Messages"])
+        // Asked where the person is: mind does not come forward for it, and the Live Activity announces it.
+        #expect(asked.questions[0].comesForward == false)
+        #expect(asked.questions[0].weight == .sends)
+        #expect(result.outcomes.map(\.failed) == [false])
+        // mind stayed behind: the button was looked for again where it was, and tapped.
+        #expect(pilot.requests.dropFirst().map { $0.actions.map(\.kind) } == [[], [.tap]])
+        #expect(pilot.requests[1].observe?.screenshot == false)
+        #expect(pilot.requests[2].actions[0] == PilotAction.tap(370, 700).aiming)
+    }
+
+    @Test func refusedWhereThePersonIsNothingIsOpenedOrTapped() async throws {
+        let (worker, pilot, asked) = try await Self.ready(inPlace: true, answers: [false]) { request, _ in Fixture.done(request, screen: chat) }
+        let result = try await worker.perform([Fixture.call("tap", ["element": 2], id: "send")])
+        #expect(asked.questions.count == 1)
+        #expect(result.outcomes[0].text.hasPrefix("The person said no to this."))
+        // Only the first look: the phone was not touched for the question or after it.
+        #expect(pilot.requests.count == 1)
+    }
+
+    @Test func aTapThePilotHoldsIsAskedAboutWhereThePersonIs() async throws {
+        let (worker, pilot, asked) = try await Self.ready(inPlace: true, answers: [true]) { request, index in
+            index == 1 ? PilotResponse(ok: false, error: "tap: not pressed.", notes: [], held: "Pay Now", observation: chat, ms: 1) : Fixture.done(request, screen: pay)
+        }
+        let result = try await worker.perform([Fixture.call("tap", ["x": 200, "y": 400], id: "pay")])
+        #expect(asked.questions.map(\.action) == ["Tap “Pay Now”"])
+        // What the button says decides how the question is drawn.
+        #expect(asked.questions[0].weight == .spends)
+        #expect(result.outcomes.map(\.failed) == [false])
+        #expect(pilot.requests.dropFirst().map { $0.actions.map(\.kind) } == [[.tap], [], [.tap]])
+        #expect(pilot.requests.last?.actions.first == PilotAction.tap(200, 600).aiming)
+    }
+
+    @Test func aQuestionNobodyAnswersThereBringsMindToTheFront() async throws {
+        let (worker, pilot, _) = try await Self.ready(inPlace: true) { request, _ in Fixture.done(request, screen: chat) }
+        worker.patience = .milliseconds(20)
+        worker.ask = { _ in
+            // Longer than the question waits in the Live Activity.
+            try? await Task.sleep(for: .milliseconds(400))
+            return true
+        }
+        let result = try await worker.perform([Fixture.call("tap", ["element": 2], id: "send")])
+        #expect(result.outcomes.map(\.failed) == [false])
+        // It came forward with the question after all, so it goes back as it does from its own sheet.
+        #expect(pilot.requests.dropFirst().map { $0.actions.map(\.kind) } == [[.openApp], [.openApp], [], [.tap]])
+        #expect(pilot.requests[1].actions[0].text == "org.kaizosha.mind")
+        #expect(pilot.requests[2].actions[0].text == "com.apple.MobileSMS")
+    }
+
+    @Test func allowedThereTheStepIsDoneInTheAppItWasAskedAbout() async throws {
+        let elsewhere = Fixture.screen(app: "com.apple.mobileslideshow", [Fixture.element("button", "Send", x: 100, y: 100)])
+        let (worker, pilot, _) = try await Self.ready(inPlace: true, answers: [true]) { request, index in
+            // The person went to another app while they were asked. The first look after the answer finds it.
+            Fixture.done(request, screen: index == 1 ? elsewhere : chat)
+        }
+        let result = try await worker.perform([Fixture.call("tap", ["element": 2], id: "send")])
+        #expect(result.outcomes.map(\.failed) == [false])
+        #expect(pilot.requests.dropFirst().map { $0.actions.map(\.kind) } == [[], [.openApp], [.tap]])
+        #expect(pilot.requests[2].actions[0].text == "com.apple.MobileSMS")
+        // Its own Send, and not the button of the same name in the app that was in front.
+        #expect(pilot.requests[3].actions[0] == PilotAction.tap(370, 700).aiming)
+    }
+
+    @Test func answeredInMindsOwnSheetItGoesBackToTheApp() async throws {
+        // The Live Activity was up, but the person opened mind and answered there.
+        let front = Flag()
+        let (worker, pilot, _) = try await Self.ready(inPlace: true) { request, _ in
+            if request.actions.first?.kind == .openApp {
+                front.set(false)
+            }
+            return Fixture.done(request, screen: chat)
+        }
+        worker.isInFront = { front.value }
+        worker.ask = { _ in
+            front.set(true)
+            return true
+        }
+        let result = try await worker.perform([Fixture.call("tap", ["element": 2], id: "send")])
+        #expect(result.outcomes.map(\.failed) == [false])
+        #expect(pilot.requests.dropFirst().map { $0.actions.map(\.kind) } == [[.openApp], [], [.tap]])
+        #expect(pilot.requests[1].actions[0].text == "com.apple.MobileSMS")
+    }
+
+    @Test func aStepWhereTheQuestionWouldOpenIsAskedInMindItself() async throws {
+        // Send is at the top of this screen, which is where the Live Activity opens with a question, and
+        // where it stays for seconds after the answer. Asked there, the step would wait under it.
+        let high = Fixture.screen([Fixture.element("button", "Send", x: 370, y: 60, width: 40, height: 40)])
+        let pilot = FakePilot { request, _ in Fixture.done(request, screen: high) }
+        let worker = Operator(pilot: pilot, ownBundle: "org.kaizosha.mind")
+        worker.isInFront = { false }
+        worker.asksInPlace = { true }
+        worker.showing = .seconds(30)
+        let forward = Flag()
+        worker.ask = { approval in
+            forward.set(approval.comesForward)
+            return true
+        }
+        _ = try await worker.look()
+        let began = ContinuousClock.now
+        let result = try await worker.perform([Fixture.call("tap", ["element": 1], id: "send")])
+        #expect(result.outcomes.map(\.failed) == [false])
+        // It is a question mind brings to the front, and not one for the Live Activity to announce.
+        #expect(forward.value)
+        #expect(!worker.isAsking)
+        // mind comes forward to ask and the app is opened again, as with no Live Activity at all.
+        #expect(pilot.requests.dropFirst().map { $0.actions.map(\.kind) } == [[.openApp], [.openApp], [], [.tap]])
+        #expect(pilot.requests.dropFirst().first?.actions.first?.text == "org.kaizosha.mind")
+        // Nothing was put over the screen, so nothing is waited for.
+        #expect(ContinuousClock.now - began < .seconds(10))
+    }
+
+    @Test func aTapBelowTheQuestionGoesAhead() async throws {
+        // In the chat Send is low on the screen, and a touch there reaches the app while the question is open.
+        let (worker, pilot, _) = try await Self.ready(inPlace: true, answers: [true]) { request, _ in Fixture.done(request, screen: chat) }
+        worker.showing = .seconds(30)
+        let began = ContinuousClock.now
+        let result = try await worker.perform([Fixture.call("tap", ["element": 2], id: "send")])
+        #expect(result.outcomes.map(\.failed) == [false])
+        #expect(ContinuousClock.now - began < .seconds(10))
+        #expect(pilot.requests.last?.actions.first == PilotAction.tap(370, 700).aiming)
+
+        // The step after it is aimed under the question, and waits; one aimed lower would not.
+        worker.showing = .milliseconds(300)
+        worker.startTask()
+        _ = try await worker.perform([Fixture.call("tap", ["element": 2], id: "again")])
+        let next = ContinuousClock.now
+        _ = try await worker.perform([Fixture.call("tap", ["element": 3], id: "back")])
+        #expect(ContinuousClock.now - next >= .milliseconds(200))
+    }
+
+    @Test func aQuestionAnsweredInMindsOwnSheetCoversNothing() async throws {
+        // No Live Activity: mind came to the front to ask, so nothing stands over the app afterwards.
+        let high = Fixture.screen([Fixture.element("button", "Send", x: 370, y: 60, width: 40, height: 40)])
+        let pilot = FakePilot { request, _ in Fixture.done(request, screen: high) }
+        let worker = Operator(pilot: pilot, ownBundle: "org.kaizosha.mind")
+        worker.isInFront = { false }
+        worker.showing = .seconds(30)
+        worker.ask = { _ in true }
+        _ = try await worker.look()
+        let began = ContinuousClock.now
+        let result = try await worker.perform([Fixture.call("tap", ["element": 1], id: "send")])
+        #expect(result.outcomes.map(\.failed) == [false])
+        #expect(ContinuousClock.now - began < .seconds(10))
+    }
+
     @Test func willNotWorkItsOwnWindow() async throws {
         let (worker, pilot, _) = try await Self.ready(inFront: true) { request, _ in Fixture.done(request, screen: chat) }
         let blocked = try await worker.perform([Fixture.call("tap", ["element": 3], id: "a"), Fixture.call("wait", ["seconds": 0], id: "b")])
@@ -353,6 +506,26 @@ struct OperatorTests {
         #expect(pilot.requests[1].actions == [PilotAction.tap(180, 700).aiming])
         #expect(pilot.requests[1].observe?.imageScale == 2)
         #expect(pilot.requests[1].observe?.screenshot == false)
+    }
+}
+
+/// A checkout, with the button the Pilot held under the finger.
+private let pay = Fixture.screen(app: "com.apple.MobileSMS", [
+    Fixture.element("button", "Pay Now", x: 200, y: 600, width: 300),
+    Fixture.element("button", "Back", x: 30, y: 80, width: 44),
+])
+
+/// A yes or no that the scripted phone and the test both reach.
+final class Flag: @unchecked Sendable {
+    private let lock = NSLock()
+    private var held = false
+
+    var value: Bool {
+        lock.withLock { held }
+    }
+
+    func set(_ value: Bool) {
+        lock.withLock { held = value }
     }
 }
 

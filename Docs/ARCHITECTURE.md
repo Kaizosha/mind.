@@ -25,7 +25,7 @@ Keeping the thinking in the app and only the hands in the Pilot is deliberate. T
 3. **Thinking.** `Agent` adds the words to the `Conversation` and asks the `Engine`: `AnthropicEngine`, `ChatEngine` or `AppleEngine`. The model answers with tool calls, or with words when it is done.
 4. **Doing.** `Toolbox` turns each tool call into `PilotAction`s. `Operator` checks them, sends them through `PilotClient`, and gets back a `PilotObservation`: the app in front, every element with its label, value and place, and a screenshot when pictures are on.
 5. **Seeing.** `ScreenText` writes the observation as the numbered list the model reads. The list comes from the phone's own accessibility data, so words and positions in it are exact. The screenshot is for what the list leaves out.
-6. **Asking.** Before a tap that sends, pays, deletes or resets, the work stops in `Agent.Phase.asking` and the person is shown the step. Both sides check: `Operator` before it sends the tap, and the Pilot at the moment of pressing, against what is under the finger then. The words are in `Shared/Pilot/Risk.swift`, compiled into both.
+6. **Asking.** Before a tap that sends, pays, deletes or resets, the work stops in `Agent.Phase.asking` and the person is shown the step where they are: in mind.'s approval sheet, or in the Live Activity while another app is in front. Both sides check: `Operator` before it sends the tap, and the Pilot at the moment of pressing, against what is under the finger then. The words are in `Shared/Pilot/Risk.swift`, compiled into both.
 7. **Again.** Steps 3 to 6 repeat until the model answers in words, the person stops it, or the step limit is reached.
 8. **Answering.** The answer is shown in the conversation, said aloud by `Speaker` when answers are read aloud, and posted as a notification when the app is off the screen and that is switched on.
 
@@ -35,11 +35,27 @@ All the while, `Hub` keeps the Live Activity in step through `ActivityKeeper`, a
 
 Turning the microphone off does not end a session. `Hub.isMuted` marks a session whose microphone the person turned off: with the app's own microphone button, with Mic Off in the Live Activity, or by saying "stop listening". The microphone is closed and the audio session is let go, so nothing runs and iOS may put the app to sleep. The Live Activity stays and says so, and that showing is given no end, because what it says is true whether the app is running or not. `ActivityPicture` works out what the activity shows, apart from the Hub so that it is checked on its own.
 
-The buttons in the Live Activity are intents that the system runs in the app: `StopMind`, `SwitchMicrophone` and `EndMind`, in `Shared/Activity/MindActivity.swift`. `SwitchMicrophone` is an audio recording intent, which is the way iOS lets an app begin to listen while it is not in front, and only while its Live Activity is up.
+The buttons in the Live Activity are intents that the system runs in the app: `StopMind`, `SwitchMicrophone` and `EndMind`, and `AllowStep` and `RefuseStep` for a step that waits, in `Shared/Activity/MindActivity.swift`. `SwitchMicrophone` is an audio recording intent, which is the way iOS lets an app begin to listen while it is not in front, and only while its Live Activity is up.
 
 The system can start the app for a button with no window at all. So the Hub is one shared object, made by a window or by a button (`ActivityCommands.prepare`), and at its start `ActivityKeeper.adopt()` takes up the activity an earlier run left on the screen: a paused session is still paused after the app has been ended and started again, and anything else left behind is ended. If iOS will not open the microphone from the Lock Screen, the activity says to open mind., and coming to the app turns it on.
 
 Only End ends a session: the cross beside Mic On, or End the Session under a touch and hold of the app's microphone button.
+
+## A question where the person is
+
+A risky step is asked about where the person is. In mind. that is the approval sheet. While mind. works another app it is the Live Activity: `Operator` leaves that app in front, `ActivityKeeper` announces the question, so that the Dynamic Island opens with it and the Lock Screen lights, and the state the activity shows carries the question's name and whether the step costs something. Allow and Don't Allow there are the intents `AllowStep` and `RefuseStep`. Each carries the name of the question it was drawn for, and `Hub.answeredFromActivity` answers only while that same question waits: a button pressed late answers nothing. `AllowStep` asks for an unlocked device; refusing does not. Nothing said aloud comes that way, so a voice still cannot allow.
+
+Three things send the question to mind.'s own sheet instead, with mind. brought to the front for it:
+
+- No Live Activity is on the screen (`Operator.asksInPlace`): the person turned it off, or iOS would not start it.
+- The step lands where the question would open: the top 220 points of the screen (`Operator.reach`), or anywhere while the screen is on its side. The question would cover what is about to be pressed, and a tap meant for the app could press the Live Activity. Such a question is not announced, since mind. is on its way to the front with it.
+- Nobody answers for `Operator.patience`, a quarter of a minute. mind. comes forward and asks in its sheet, and the Live Activity goes on showing the question.
+
+iOS keeps the Live Activity open over the top of the screen for a little over six seconds once a question is put in it, whatever is answered and however soon. So after a question asked there, a step that reaches into that part of the screen waits until `Operator.showing` has passed, and steps lower down do not wait. An allowed step is aimed afresh before it is pressed: the screen is read again, without a picture, and the control is found by its label, since the screen may have moved while the person decided. If they went to another app meanwhile, the one being worked is opened again first.
+
+The two answers are told apart by one rule, in the sheet and in the Live Activity alike. Allow is the filled button and Don't Allow the quiet one. `Risk.weight(of:)` reads the control's words, and when the step spends money or destroys something that was kept, Allow is filled in red.
+
+An announcement has to name a sound, and has no way to name none. With sounds off it names `Resources/Quiet.wav`, which holds silence. Each question leaves a line in the trace's journal: where it was put, what was answered, and how long that took.
 
 ## Conversations that are kept
 
@@ -54,13 +70,13 @@ Keep Conversations, in Preferences, turns the keeping off. What is already kept 
 ## The app, by folder
 
 - **`App/Hub.swift`** The one place the parts meet. It owns the preferences, the agent, the listener, the speaker and what is known of the Pilot, and it is what the screens observe.
-- **`App/Interface/`** `MindInterface` plays the opening, shows the kit's Start once, on a new install, and then gives the window to Home. The conversation, Preferences and what is new open above Home as sheets, one at a time, through `Stage`. `Home/` is Home: `HomeView`, the `TalkCard`, the `Columns` the cards stand in, and the controls of its bar. `Session/` is the conversation: `SessionView`, the `Dock` with its composer, the `ApprovalSheet`, and `LiveDot`, the full stop that moves with what mind. is doing. `Pages/` are the app's own pages in Preferences.
+- **`App/Interface/`** `MindInterface` plays the opening, shows the kit's Start once, on a new install, and then gives the window to Home. The conversation, Preferences and what is new open above Home as sheets, one at a time, through `Stage`. `Home/` is Home: `HomeView`, the `TalkCard`, the `Columns` the cards stand in, and the controls of its bar. `Session/` is the conversation: `SessionView`, the `Dock` with its composer, the `ApprovalSheet` and the `KitAction` its two answers are drawn with, and `LiveDot`, the full stop that moves with what mind. is doing. `Pages/` are the app's own pages in Preferences.
 - **`App/Brain/`** `Agent` is the loop. `Engine`s turn a `Conversation` into the next reply: `AnthropicEngine` speaks the Messages API, `ChatEngine` the chat-completions protocol, `AppleEngine` the model on the phone, with `AppleBrief` cutting the work to that model's size. `Prompt` is what the model is told. `JSON` keeps the order and the digits of what it parses, so that what is sent back is what was received. `Transport` makes the calls and reads the streams.
-- **`App/Phone/`** `Operator` is the model's hands as the app sees them: it resolves an element number to a point, refuses to touch mind.'s own window, holds risky steps, and notices when the screen has moved under a tap. `Toolbox` is the list of tools. `PilotClient` is the HTTP client. `PilotStarter` opens the Pilot's app from a build made on a Mac. `AppDirectory` knows apps by name.
+- **`App/Phone/`** `Operator` is the model's hands as the app sees them: it resolves an element number to a point, refuses to touch mind.'s own window, holds risky steps and decides where each is asked about, and notices when the screen has moved under a tap. `Toolbox` is the list of tools. `PilotClient` is the HTTP client. `PilotStarter` opens the Pilot's app from a build made on a Mac. `AppDirectory` knows apps by name.
 - **`App/Voice/`** `Air`, `Listener`, `Hearing` (the name, attention, echo, the voice gate), `Spoken`, `Speaker`, `VolumeBrake`, and `Rehearsal`, which says words out of the phone's speaker for a trial.
 - **`App/Library/`** `Talk` is a conversation as it is kept. `Library` holds them and writes each to its file. `Shelving` orders them and puts them under headings for Home. `Sharing` turns one into text or a file. `Samples` are made-up ones for trials, in builds made on a Mac.
 - **`App/Support/`** `Preferences` (saved choices), `Keychain`, `Launch` (hooks for trials), `Startup` (whether Start has been passed, and whether what is new is owed), `Intents` (Shortcuts), `Notifier`.
-- **`App/Activity/`** `ActivityKeeper` starts, updates and ends the Live Activity, and takes up one that an earlier run left. `ActivityPicture` works out what it shows.
+- **`App/Activity/`** `ActivityKeeper` starts, updates and ends the Live Activity, announces a question put in it, and takes up one that an earlier run left. `ActivityPicture` works out what it shows.
 
 ## The Pilot, by file
 
@@ -107,5 +123,6 @@ Schemes: `mind` (the app and its tests) and `mindPilot`.
 - **The newest words win.** What the person says while it works reaches the model with the next screen.
 - **Home at the root, everything else above it.** Start is a first meeting, shown once. After it the opening gives way to Home, and a shortcut, a quick action under the icon or a button in the Live Activity goes straight there.
 - **Glass that stays still.** Home's cards are plain glass, set behind each card. Glass that answers a touch kept the first touch after a card's menu opened to itself, and an element that holds glass told VoiceOver the size it was made with, whatever its size became.
+- **The newest at the bottom.** A conversation grows upward from the composer. The newest line rests just above where the person types, and a short conversation leaves its empty room above it, not below.
 - **Coming back pauses.** Opening mind. while it works another app holds the work until the person says to go on. Nothing fights them for the screen.
 - **One keeper of sound.** The microphone, the voice and the silence that keeps the app alive in the background all want the audio session. `Air` is the only thing that touches it; each part says what it needs and when it needs it no longer.

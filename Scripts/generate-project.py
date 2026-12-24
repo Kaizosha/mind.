@@ -40,6 +40,7 @@ RESOURCE_TYPES = {
     ".icon": "folder.icon",
     ".bundle": "wrapper.plug-in",
     ".xcstrings": "text.json.xcstrings",
+    ".wav": "audio.wav",
 }
 
 

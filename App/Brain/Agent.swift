@@ -178,8 +178,14 @@ final class Agent {
 
     /// Answers the question in phase .asking.
     func decide(_ allowed: Bool) {
-        answer?.resume(returning: allowed)
-        answer = nil
+        guard let answer else { return }
+        self.answer = nil
+        if case .asking = phase {
+            // Closed now, and not when the work next takes its turn: whatever shows the question, the Live
+            // Activity above all, must not go on offering an answer to one that has been given.
+            phase = .thinking
+        }
+        answer.resume(returning: allowed)
     }
 
     /// Goes on after a pause.

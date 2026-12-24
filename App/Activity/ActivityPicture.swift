@@ -24,7 +24,10 @@ struct ActivityPicture {
         }
         switch phase {
         case .asking(let approval):
-            return working(.asking, approval.action)
+            var state = working(.asking, approval.question)
+            state.question = approval.id.uuidString
+            state.costs = approval.weight.costs
+            return state
         case .paused:
             return working(.paused)
         case .acting(let doing):

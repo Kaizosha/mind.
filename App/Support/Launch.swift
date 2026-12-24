@@ -17,6 +17,9 @@ import Foundation
 ///                                        what an open microphone shows, the Live Activity above all
 ///     MIND_ASKS="Tap “Send”|Messages"  shows the question asked before a step that cannot be taken back,
 ///                                        with nothing behind it: for checks of that screen. Debug builds only
+///     MIND_ASKS_AFTER=5              puts that question this many seconds after the app is up, and not
+///                                        at once, so that it can be put while another app is in front:
+///                                        for checks of the question in the Live Activity
 ///     MIND_KEEP_CHOICES=1            the choices given here are saved, as if made in Preferences: for
 ///                                        carrying choices over to a new install. Otherwise they last one run
 ///     MIND_LIBRARY=none              no conversation is read from the device or written to it, and Home
@@ -71,6 +74,8 @@ struct Launch: Sendable {
     var keepsChoices = false
     /// A step to ask about, and the app it would be in, with nothing behind the question.
     var asks: (action: String, app: String)?
+    /// How many seconds after the app is up that question is put. Nil puts it at once.
+    var asksAfter: Double?
     /// How many seconds after its start the app leaves by itself.
     var quits: Double?
     /// Where conversations are kept in this run.
@@ -139,6 +144,7 @@ struct Launch: Sendable {
             let parts = question.split(separator: "|", maxSplits: 1).map { String($0).trimmed }
             asks = (parts[0], parts.count > 1 ? parts[1] : "")
         }
+        asksAfter = environment["MIND_ASKS_AFTER"].flatMap(Double.init).flatMap { $0 > 0 ? $0 : nil }
         quits = environment["MIND_QUITS"].flatMap(Double.init).flatMap { $0 > 0 ? $0 : nil }
         library = environment["MIND_LIBRARY"].flatMap(Keeping.init(rawValue:)) ?? .device
         start = environment["MIND_START"].flatMap { ["1": true, "0": false][$0] }

@@ -11,7 +11,8 @@ struct MindActivityBundle: WidgetBundle {
 }
 
 /// mind. on the Lock Screen and in the Dynamic Island: its full stop, what it is doing, the way to stop
-/// it, and the way to turn its microphone off and on. One color throughout, as in the app.
+/// it, the way to turn its microphone off and on, and a step that waits to be allowed, with its two
+/// answers. One color throughout, as in the app, but for the red of allowing what costs something.
 struct MindLiveActivity: Widget {
     var body: some WidgetConfiguration {
         ActivityConfiguration(for: MindActivityAttributes.self) { context in
@@ -32,15 +33,9 @@ struct MindLiveActivity: Widget {
                         .padding(.trailing, 6)
                 }
                 DynamicIslandExpandedRegion(.bottom) {
-                    HStack(alignment: .center, spacing: 12) {
-                        Saying(state: state, isStale: stale)
-                        Spacer(minLength: 0)
-                        if !stale {
-                            Controls(state: state)
-                        }
-                    }
-                    .padding(.horizontal, 6)
-                    .padding(.top, 4)
+                    Matter(state: state, isStale: stale)
+                        .padding(.horizontal, 6)
+                        .padding(.top, 4)
                 }
             } compactLeading: {
                 Dot(state: state, isStale: stale, size: 11)
@@ -68,6 +63,21 @@ private struct Panel: View {
                 Spacer(minLength: 12)
                 Clock(state: state, isStale: isStale)
             }
+            Matter(state: state, isStale: isStale)
+        }
+    }
+}
+
+/// What stands beneath the name: a step that waits to be allowed, with its two answers, or else what
+/// mind. is doing and the buttons for that.
+private struct Matter: View {
+    var state: MindActivityAttributes.ContentState
+    var isStale: Bool
+
+    var body: some View {
+        if !isStale, state.phase == .asking, let question = state.question {
+            Question(line: state.line, question: question, costs: state.costs)
+        } else {
             HStack(alignment: .center, spacing: 12) {
                 Saying(state: state, isStale: isStale)
                 Spacer(minLength: 0)
@@ -75,6 +85,48 @@ private struct Panel: View {
                     Controls(state: state)
                 }
             }
+        }
+    }
+}
+
+/// A step that waits to be allowed: what it is, and the two answers beneath it. They are told apart by a
+/// rule, the same one the app's own sheet keeps: Don’t Allow is the quiet one and Allow the filled one,
+/// and Allow is filled in red when the step costs money or something that was kept.
+private struct Question: View {
+    var line: String
+    /// The name of the question, which each answer carries back.
+    var question: String
+    var costs: Bool
+    @Environment(\.colorScheme) private var scheme
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 9) {
+            Text(verbatim: line)
+                .font(.system(.subheadline, design: .serif))
+                .lineLimit(2)
+                .fixedSize(horizontal: false, vertical: true)
+                .frame(maxWidth: .infinity, alignment: .leading)
+            HStack(spacing: 8) {
+                Button(intent: RefuseStep(question: question)) {
+                    Text(verbatim: "Don’t Allow")
+                        .font(.system(.subheadline).weight(.semibold))
+                        .frame(maxWidth: .infinity)
+                }
+                .buttonStyle(.bordered)
+                .tint(.primary)
+                .accessibilityLabel("Don’t allow this step")
+                Button(intent: AllowStep(question: question)) {
+                    Text(verbatim: "Allow")
+                        .font(.system(.subheadline).weight(.semibold))
+                        // The fill is the one color, which is light on a dark ground, so the word turns with it.
+                        .foregroundStyle(costs || scheme == .light ? Color.white : Color.black)
+                        .frame(maxWidth: .infinity)
+                }
+                .buttonStyle(.borderedProminent)
+                .tint(costs ? Color.red : Color.primary)
+                .accessibilityLabel("Allow this step")
+            }
+            .buttonBorderShape(.capsule)
         }
     }
 }

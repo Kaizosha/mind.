@@ -110,7 +110,8 @@ final class Hub {
         #else
         let siri = true
         #endif
-        agent = Agent(hands: Operator(pilot: client)) {
+        let hands = Operator(pilot: client)
+        agent = Agent(hands: hands) {
             Agent.Setup(
                 engine: try preferences.engine(),
                 hands: Operator.Options(
@@ -219,6 +220,14 @@ final class Hub {
         }
         ActivityCommands.end = { [weak self] in
             await self?.endedFromActivity()
+        }
+        ActivityCommands.answer = { [weak self] question, allowed in
+            await self?.answeredFromActivity(question, allowed: allowed)
+        }
+        // With the Live Activity up, a step is asked about where the person is, and the app they are in
+        // is not left for the question.
+        hands.asksInPlace = { [weak self] in
+            self?.activity.isShowing ?? false
         }
         followActivity()
         self.library.open()
@@ -353,7 +362,13 @@ final class Hub {
     /// - Parameter inFront: Whether the app is known to be on the screen. Left out, an app that is not
     ///   behind counts: one that is still coming up is neither, and the system decides.
     private func showActivity(inFront: Bool? = nil) {
-        activity.show(activityState, inFront: inFront ?? (UIApplication.shared.applicationState != .background))
+        activity.sounds = preferences.voiceSounds
+        // A question that mind is coming to the front to ask is not announced where the person was.
+        var announcing = true
+        if case .asking(let approval) = agent.phase {
+            announcing = !approval.comesForward
+        }
+        activity.show(activityState, inFront: inFront ?? (UIApplication.shared.applicationState != .background), announcing: announcing)
     }
 
     /// The person turned the Live Activity on or off.
@@ -403,6 +418,20 @@ final class Hub {
     private func endedFromActivity() async {
         voiceLog("the session was ended from the Live Activity")
         endSession()
+        showActivity()
+        await activity.settled()
+    }
+
+    /// Allow and Don’t Allow, in the Live Activity. The answer is for the question the activity was showing
+    /// and for no other: one that comes late, after that step was answered or given up, changes nothing.
+    /// This is a tap of the person's own, as the button in the app is. Nothing said aloud comes this way.
+    private func answeredFromActivity(_ question: String, allowed: Bool) async {
+        if case .asking(let approval) = agent.phase, approval.id.uuidString == question {
+            voiceLog("a step was \(allowed ? "allowed" : "refused") from the Live Activity")
+            agent.decide(allowed)
+        } else {
+            voiceLog("an answer came from the Live Activity for a question that no longer waits")
+        }
         showActivity()
         await activity.settled()
     }
@@ -959,8 +988,21 @@ final class Hub {
         }
         #if DEBUG
         if let asks = launch.asks, launch.autorun == nil {
-            showSession()
-            agent.rehearse(asking: Approval(action: asks.action, app: asks.app))
+            let approval = Approval(action: asks.action, app: asks.app, weight: Risk.weight(of: asks.action))
+            if let after = launch.asksAfter {
+                // Asked later, it can be asked with the app behind, where the Live Activity is the place to
+                // answer. The app is kept running for that long, as work under way would keep it.
+                let held = UIApplication.shared.beginBackgroundTask(withName: "rehearsal")
+                Task { [weak self] in
+                    try? await Task.sleep(for: .seconds(after))
+                    self?.agent.rehearse(asking: approval)
+                    try? await Task.sleep(for: .seconds(20))
+                    UIApplication.shared.endBackgroundTask(held)
+                }
+            } else {
+                showSession()
+                agent.rehearse(asking: approval)
+            }
         }
         #endif
     }

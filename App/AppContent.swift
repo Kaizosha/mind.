@@ -105,7 +105,7 @@ enum AppContent {
                             hub.liveActivityChoiceChanged()
                         }
                     ).keywords("lock screen dynamic island"),
-                    .note("Shows what it is doing on the Lock Screen and in the Dynamic Island, with buttons that stop it and turn the microphone off and on."),
+                    .note("Shows what it is doing on the Lock Screen and in the Dynamic Island, with buttons that stop it, turn the microphone off and on, and answer what it asks before a risky step."),
                 ]),
                 .appearance(footer: "Use your device’s appearance, or keep \(name) light or dark."),
                 // Haptics appears here on iPhone only; System Settings is always there.
@@ -245,7 +245,7 @@ enum AppContent {
                 .init(
                     id: "ask",
                     question: "What does it ask before doing?",
-                    answer: "It stops and asks before it taps a control that says Send, Pay, Delete, Reset and the like. Allowing is always done by hand; saying “no” refuses. It reads those words in English only, so stay close when the phone is in another language."
+                    answer: "It stops and asks before it taps a control that says Send, Pay, Delete, Reset and the like. In \(name) the question is a sheet. While it works another app the question comes in the Live Activity, in the Dynamic Island and on the Lock Screen, and you answer it there. When the step is at the very top of the screen, or the question is left for a quarter of a minute, \(name) opens and asks. Allow is red when the step pays, deletes or resets. Allowing is always done by hand; saying “no” refuses. It reads those words in English only, so stay close when the phone is in another language."
                 ),
                 .init(
                     id: "leaves",
@@ -267,7 +267,7 @@ enum AppContent {
                 .init(
                     id: "activity",
                     question: "What is the Live Activity for?",
-                    answer: "While a session is on or work is under way, the Lock Screen and the Dynamic Island show what it is doing: listening, resting, thinking, or the step it is on. Stop is there, and so are Mic Off and Mic On, which pause the session and carry it on without opening \(name). Turn it off in Preferences, under Make It Yours."
+                    answer: "While a session is on or work is under way, the Lock Screen and the Dynamic Island show what it is doing: listening, resting, thinking, or the step it is on. Stop is there, and so are Mic Off and Mic On, which pause the session and carry it on without opening \(name). A step that waits for your leave is asked about there, with Allow and Don’t Allow. Turn it off in Preferences, under Make It Yours."
                 ),
             ]),
             .init(title: "Kaizōsha", topics: [
@@ -294,8 +294,8 @@ enum AppContent {
                     .init(id: "home", title: "Home", detail: "Every conversation is kept on this \(Device.name), under the day it was last used. Open one to go on from where it stopped, search them all, and pin, rename, share or delete any."),
                     .init(id: "voice", title: "A Microphone That Stays Open", detail: "One tap opens it. Add to a task while it runs, talk over an answer, say “stop”. After a quiet spell it rests until it hears “mind”."),
                     .init(id: "models", title: "Your Choice of Model", detail: "Claude with your own API key, any server that speaks OpenAI’s chat completions, or a model that runs on this \(Device.name)."),
-                    .init(id: "care", title: "Asks First", detail: "It stops before anything that sends, pays, deletes or resets, and waits for you to allow it by hand."),
-                    .init(id: "activity", title: "Live Activity", detail: "What it is doing, on the Lock Screen and in the Dynamic Island. Stop stops the work. Mic Off pauses the session and Mic On carries it on, without opening \(name)."),
+                    .init(id: "care", title: "Asks First", detail: "It stops before anything that sends, pays, deletes or resets, and waits for you to allow it by hand, in \(name) or in the Live Activity. Allow is red when the step pays or deletes."),
+                    .init(id: "activity", title: "Live Activity", detail: "What it is doing, on the Lock Screen and in the Dynamic Island. Stop stops the work, Mic Off pauses the session and Mic On carries it on, and Allow and Don’t Allow answer a step that waits, all without opening \(name)."),
                     .init(id: "shortcuts", title: "Shortcuts", detail: "Talk to \(name) from the Action Button, and hand it tasks from Siri and the Shortcuts app."),
                 ]),
             ]),

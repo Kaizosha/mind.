@@ -2,7 +2,7 @@ import XCTest
 
 /// The Live Activity's buttons, pressed where a person presses them: in the list that is pulled down over
 /// the Home Screen, with the app behind. Mic Off pauses the session and does not end it: the activity
-/// stays, and Mic On carries on from there.
+/// stays, and Mic On carries on from there. A step that waits to be allowed is answered there too.
 ///
 /// The microphone is only acted out (MIND_VOICE=pretend), so nothing is heard and nothing asks to be.
 @MainActor
@@ -42,6 +42,21 @@ final class LiveActivityTests: XCTestCase {
     private var off: XCUIElement { springboard.buttons["Turn the microphone off"].firstMatch }
     private var on: XCUIElement { springboard.buttons["Turn the microphone on"].firstMatch }
     private var end: XCUIElement { springboard.buttons["End the session"].firstMatch }
+    private var allow: XCUIElement { springboard.buttons["Allow this step"].firstMatch }
+    private var refuse: XCUIElement { springboard.buttons["Don’t allow this step"].firstMatch }
+
+    /// Starts the app again with a step to ask about. Nothing stands behind the question.
+    private func ask(_ question: String) {
+        app.terminate()
+        app.launchEnvironment["MIND_ASKS"] = question
+        app.launch()
+        XCTAssertTrue(app.descendants(matching: .any)["approval.allow"].waitForExistence(timeout: Self.patience))
+    }
+
+    /// A line of the conversation with these words in it.
+    private func said(_ words: String) -> XCUIElement {
+        app.staticTexts.matching(NSPredicate(format: "label CONTAINS %@", words)).firstMatch
+    }
 
     private func says(_ words: String) -> XCUIElement {
         springboard.staticTexts.matching(NSPredicate(format: "label CONTAINS %@", words)).firstMatch
@@ -113,6 +128,38 @@ final class LiveActivityTests: XCTestCase {
 
         end.tap()
         XCTAssertTrue(gone(on), "End works with the app started for it too")
+    }
+
+    /// A step that waits is allowed from the Live Activity with the app behind: by a tap there, on the
+    /// question it shows. Nothing stands behind this question, so allowing it does nothing.
+    func testAStepIsAllowedFromTheLiveActivity() {
+        ask("Tap “Send”|Messages")
+        showTheList()
+        XCTAssertTrue(allow.waitForExistence(timeout: 15), "the question is in the Live Activity")
+        XCTAssertTrue(refuse.exists)
+        XCTAssertTrue(says("Tap “Send” in Messages").exists)
+        keep("24-activity-question")
+        allow.tap()
+        XCTAssertTrue(gone(allow), "answered, the question leaves the activity")
+
+        app.activate()
+        XCTAssertTrue(said("Allowed: Tap “Send”.").waitForExistence(timeout: 10))
+        XCTAssertFalse(app.descendants(matching: .any)["approval.allow"].exists, "and leaves the app's own sheet")
+    }
+
+    /// And refused from there. The step is one that destroys, which is drawn in red.
+    func testAStepIsRefusedFromTheLiveActivity() {
+        ask("Tap “Delete Contact”|Contacts")
+        showTheList()
+        XCTAssertTrue(refuse.waitForExistence(timeout: 15), "the question is in the Live Activity")
+        XCTAssertTrue(says("Tap “Delete Contact” in Contacts").exists)
+        keep("25-activity-question-costs")
+        refuse.tap()
+        XCTAssertTrue(gone(refuse), "answered, the question leaves the activity")
+
+        app.activate()
+        XCTAssertTrue(said("Not allowed: Tap “Delete Contact”.").waitForExistence(timeout: 10))
+        XCTAssertFalse(said("Allowed: Tap").exists)
     }
 
     /// The app's own microphone button pauses as well, and says so.

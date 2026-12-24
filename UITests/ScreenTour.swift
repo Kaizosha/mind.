@@ -29,7 +29,7 @@ final class ScreenTour: XCTestCase {
     /// Nothing is heard, said or sent, and nothing is read from the simulator or left on it.
     private func launched(_ environment: [String: String]) -> XCUIApplication {
         let app = XCUIApplication()
-        let quiet = ["MIND_VOICE": "0", "MIND_SPEAKS": "0", "MIND_PROVIDER": "compatible", "MIND_BASE": "nowhere", "MIND_LIBRARY": "none", "MIND_START": "0"]
+        let quiet = ["MIND_VOICE": "0", "MIND_SPEAKS": "0", "MIND_SOUNDS": "0", "MIND_PROVIDER": "compatible", "MIND_BASE": "nowhere", "MIND_LIBRARY": "none", "MIND_START": "0"]
         app.launchEnvironment = environment.merging(quiet) { given, _ in given }
         app.launch()
         return app

@@ -168,10 +168,9 @@ private struct Transcript: View {
             .frame(maxWidth: InterfaceLayout.readableContentWidth)
             .frame(maxWidth: .infinity)
         }
-        // A short conversation starts at the top. A long one stays at its newest line as it grows.
-        .defaultScrollAnchor(.top, for: .alignment)
-        .defaultScrollAnchor(.bottom, for: .initialOffset)
-        .defaultScrollAnchor(.bottom, for: .sizeChanges)
+        // The newest line is at the bottom, just above where the next is written, and a conversation grows
+        // upward from there: a short one rests on the composer, and a long one stays at its newest line.
+        .defaultScrollAnchor(.bottom)
         .scrollDismissesKeyboard(.interactively)
         .interfaceScrollHaptics()
     }

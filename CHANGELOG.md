@@ -11,6 +11,9 @@
 - What is new is shown once after an update.
 - How to Use opens from Start, and has a part about conversations.
 - Conversations stay on the iPhone. Pictures of the screen are never kept.
+- A step that waits for your leave is asked about where you are. While mind. works another app the question comes in the Live Activity, in the Dynamic Island and on the Lock Screen, with Allow and Don't Allow, and mind. is not opened. Allow there needs the iPhone unlocked. A step at the very top of the screen, where the question would cover it, is asked about in mind., and so is one left unanswered for a quarter of a minute.
+- Allow and Don't Allow no longer look alike. Allow is the filled button and Don't Allow the quiet one, and Allow is red when the step pays, deletes or resets.
+- A conversation grows from the bottom: the newest line is just above where you type.
 
 ## 1.0 (2)
 

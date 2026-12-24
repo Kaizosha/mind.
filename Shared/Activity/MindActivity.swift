@@ -16,7 +16,7 @@ struct MindActivityAttributes: ActivityAttributes {
             case thinking
             /// Doing a step on the phone, which line says.
             case acting
-            /// A step waits to be allowed, which line names. It is allowed in the app, by hand.
+            /// A step waits to be allowed, which line names. It is allowed by hand: here, or in the app.
             case asking
             case paused
             /// The person turned the microphone off and kept the session. It is turned on again from here.
@@ -40,13 +40,20 @@ struct MindActivityAttributes: ActivityAttributes {
         var steps: Int
         /// Whether the microphone is open.
         var hears: Bool
+        /// The name of the question that waits, when one does. An answer given here carries it back, so that
+        /// it answers the step it was shown for and no other.
+        var question: String?
+        /// Whether the step asked about costs money or something that was kept. Allow is drawn in red then.
+        var costs: Bool
 
-        init(phase: Phase, line: String = "", since: Date? = nil, steps: Int = 0, hears: Bool) {
+        init(phase: Phase, line: String = "", since: Date? = nil, steps: Int = 0, hears: Bool, question: String? = nil, costs: Bool = false) {
             self.phase = phase
             self.line = line
             self.since = since
             self.steps = steps
             self.hears = hears
+            self.question = question
+            self.costs = costs
         }
 
         /// An activity that an earlier version of the app left on the screen says nothing of the microphone.
@@ -57,6 +64,8 @@ struct MindActivityAttributes: ActivityAttributes {
             since = try values.decodeIfPresent(Date.self, forKey: .since)
             steps = try values.decodeIfPresent(Int.self, forKey: .steps) ?? 0
             hears = try values.decodeIfPresent(Bool.self, forKey: .hears) ?? (phase == .listening || phase == .resting)
+            question = try values.decodeIfPresent(String.self, forKey: .question)
+            costs = try values.decodeIfPresent(Bool.self, forKey: .costs) ?? false
         }
     }
 }
@@ -73,6 +82,57 @@ enum ActivityCommands {
     static var microphone: @MainActor (Bool) async -> Void = { _ in }
     /// Ends the session: the microphone stays off, and the Live Activity goes.
     static var end: @MainActor () async -> Void = {}
+    /// Answers the question of this name, if it is the one that still waits: true allows the step.
+    static var answer: @MainActor (String, Bool) async -> Void = { _, _ in }
+}
+
+/// Allows the step the Live Activity is asking about, and no other: it carries the name of the question it
+/// was drawn for, and an answer to a question that no longer waits does nothing. It is offered to no one
+/// but the button, so allowing stays a tap of the person's own, and the iPhone has to be unlocked for it.
+struct AllowStep: LiveActivityIntent {
+    static let title: LocalizedStringResource = "Allow the Step"
+    static let description: IntentDescription? = IntentDescription("Allows the step mind. is asking about.")
+    static let isDiscoverable = false
+    static let authenticationPolicy = IntentAuthenticationPolicy.requiresAuthentication
+
+    @Parameter(title: "Question")
+    var question: String
+
+    init() {}
+
+    init(question: String) {
+        self.question = question
+    }
+
+    @MainActor
+    func perform() async throws -> some IntentResult {
+        ActivityCommands.prepare()
+        await ActivityCommands.answer(question, true)
+        return .result()
+    }
+}
+
+/// Refuses the step the Live Activity is asking about. Saying no needs no unlocking.
+struct RefuseStep: LiveActivityIntent {
+    static let title: LocalizedStringResource = "Don’t Allow the Step"
+    static let description: IntentDescription? = IntentDescription("Refuses the step mind. is asking about.")
+    static let isDiscoverable = false
+
+    @Parameter(title: "Question")
+    var question: String
+
+    init() {}
+
+    init(question: String) {
+        self.question = question
+    }
+
+    @MainActor
+    func perform() async throws -> some IntentResult {
+        ActivityCommands.prepare()
+        await ActivityCommands.answer(question, false)
+        return .result()
+    }
 }
 
 /// Stops the work that is under way. With none, turns the microphone off.

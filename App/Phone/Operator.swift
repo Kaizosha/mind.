@@ -7,6 +7,16 @@ struct Approval: Sendable, Equatable, Identifiable {
     var action: String
     /// The app it would be done in, when that is known.
     var app: String
+    /// What the step does, which decides how the question is drawn.
+    var weight = Risk.Weight.sends
+    /// Whether mind comes to the front to ask this, having been behind. Such a question is not announced
+    /// in the Live Activity: it would open over the app being left, and be gone again.
+    var comesForward = false
+
+    /// The whole question in a line: Tap “Send” in Messages.
+    var question: String {
+        app.isEmpty ? action : "\(action) in \(app)"
+    }
 }
 
 /// Carries out a model's tool calls on the phone, through the Pilot.
@@ -42,6 +52,18 @@ final class Operator {
     var ask: @MainActor (Approval) async -> Bool = { _ in false }
     /// Whether mind's own window is what the phone is showing.
     var isInFront: @MainActor () -> Bool = { UIApplication.shared.applicationState == .active }
+    /// Whether the person can be asked where they are, in the Live Activity, with mind left behind.
+    var asksInPlace: @MainActor () -> Bool = { false }
+    /// How long a question put in the Live Activity waits there before mind comes to the front with it.
+    var patience = Duration.seconds(15)
+    /// How long the Live Activity is taken to stay open over the top of the screen once a question is put
+    /// in it: the Dynamic Island, or the banner on an iPhone without one. iOS closes it by itself a little
+    /// over six seconds after the question is put, and an answer given in it neither shortens nor
+    /// lengthens that. The rest is margin.
+    var showing = Duration.milliseconds(7500)
+    /// How far down the screen that showing reaches, in points. A touch below it reaches the app beneath,
+    /// and one above it would press the Live Activity instead.
+    static let reach = 220.0
 
     /// The screen as the model last saw it. Item numbers in its calls are looked up here.
     private(set) var seen: PilotObservation? {
@@ -56,6 +78,11 @@ final class Operator {
     private var worked: String?
     /// Whether the person is being asked about a step right now.
     private(set) var isAsking = false
+    /// The app a question was put over, in the Live Activity, when it was allowed there with mind left
+    /// behind. The step it was about is found again in that app before it is done.
+    private var askedOver: String?
+    /// Until when a question's showing in the Live Activity may still stand over the top of the screen.
+    private var coveredUntil: ContinuousClock.Instant?
     /// The labels the person has allowed in this task, in lowercase.
     private var allowed: Set<String> = []
 
@@ -67,7 +94,8 @@ final class Operator {
     /// Set when a step was held back because the screen had changed and could not be aimed again.
     private var insists = false
 
-    /// What each trip to the Pilot in this task cost, in its own words, for finding what is slow.
+    /// What each trip to the Pilot in this task cost, in its own words, for finding what is slow. A
+    /// question put to the person is in it too: where it was put, and how long the answer took.
     private(set) var journal: [String] = []
 
     private func note(_ response: PilotResponse, actions: Int) {
@@ -220,6 +248,7 @@ final class Operator {
                     }
                 }
                 let sent = trip.flatMap { $0.plan?.actions ?? [] }
+                try await clearTheTop(for: sent)
                 let response = try await pilot.run(PilotRequest(actions: sent, observe: observing, askerInFront: isInFront()))
                 note(response, actions: sent.count)
                 if let observation = response.observation {
@@ -282,7 +311,7 @@ final class Operator {
                 var left = false
                 if !approved {
                     let pressing = stuckPlan.actions[0].kind == .key
-                    (approved, left) = try await confirm(pressing ? "Press “\(held)” on the keyboard" : "Tap “\(held)”")
+                    (approved, left) = try await confirm(pressing ? "Press “\(held)” on the keyboard" : "Tap “\(held)”", label: held, for: stuckPlan.actions)
                 }
                 guard approved else {
                     record(stuck, Self.refusal, failed: true)
@@ -312,11 +341,19 @@ final class Operator {
             case lost(String)
         }
 
-        /// Coming back from mind's own window can move things, so a tap that was allowed is found again by its label.
+        /// Coming back from mind's own window can move things, and so can the time a question takes, so a
+        /// step that was allowed is found again by its label before it is done.
         func aimAgain(_ plan: Plan, label: String) async throws -> Aimed {
             var options = observing
             options.screenshot = false
-            let response = try await pilot.run(PilotRequest(actions: [], observe: options))
+            let over = askedOver
+            askedOver = nil
+            var response = try await pilot.run(PilotRequest(actions: [], observe: options))
+            if let over, let app = response.observation?.app, !app.isEmpty, app != over {
+                // Asked where they were, the person has gone elsewhere since. The step belongs to the app it
+                // was asked about, and is looked for there.
+                response = try await pilot.run(PilotRequest(actions: [.openApp(over)], observe: options, askerInFront: isInFront()))
+            }
             guard let observation = response.observation, var first = plan.actions.first else {
                 return .ready(plan)
             }
@@ -370,15 +407,15 @@ final class Operator {
                         record(item, "Not done: \(halted ?? "an earlier step failed.")", failed: true)
                         continue
                     }
-                    let (approved, left) = try await confirm(risk)
+                    let (approved, left) = try await confirm(risk, label: label, for: plan.actions)
                     guard approved else {
                         record(item, Self.refusal, failed: true)
                         halted = "the person said no to the step before it."
                         continue
                     }
                     allowed.insert(label.lowercased())
-                    if left, let aim = plan.aim {
-                        switch try await aimAgain(plan, label: aim.label) {
+                    if left, plan.touches {
+                        switch try await aimAgain(plan, label: plan.aim?.label ?? label) {
                         case .ready(let aimed):
                             plan = aimed
                         case .lost(let why):
@@ -447,22 +484,86 @@ final class Operator {
         return plan.done
     }
 
-    /// Asks the person, coming to the front to do it when another app is showing. left is true when the app
-    /// that was being worked had to be left and has been brought back.
-    private func confirm(_ question: String) async throws -> (approved: Bool, left: Bool) {
+    /// Whether one of these actions would put a finger where the Live Activity opens with a question.
+    private func reachesTheShowing(_ actions: [PilotAction]) -> Bool {
+        // With the screen on its side the showing is somewhere else on it, so every touch counts.
+        let turned = seen?.landscape == true
+        return actions.contains { action in
+            switch action.kind {
+            case .tap, .doubleTap, .longPress, .swipe:
+                turned || (action.y ?? .infinity) < Self.reach || (action.y2 ?? .infinity) < Self.reach
+            default:
+                false
+            }
+        }
+    }
+
+    /// Waits for the Live Activity's showing of a question to close, when one of these actions would put a
+    /// finger under it: there the finger would press the Live Activity, and not the app. A touch lower down
+    /// reaches the app while the showing is still open, and is not held up.
+    private func clearTheTop(for actions: [PilotAction]) async throws {
+        guard let until = coveredUntil else { return }
+        guard ContinuousClock.now < until else {
+            coveredUntil = nil
+            return
+        }
+        guard reachesTheShowing(actions) else { return }
+        try await Task.sleep(until: until, clock: .continuous)
+        coveredUntil = nil
+    }
+
+    /// Asks the person. With another app showing they are asked where they are, in the Live Activity, when
+    /// there is one to ask in and the question would not open over the very thing that is to be pressed;
+    /// mind comes to the front with the question only if nobody answers it there. Otherwise it comes to
+    /// the front at once. left is true when the step has to be found again before it is done: the app
+    /// that was being worked was left, or the question stood over it.
+    ///
+    /// - Parameter actions: What the step would do, for knowing where on the screen it lands.
+    private func confirm(_ question: String, label: String, for actions: [PilotAction]) async throws -> (approved: Bool, left: Bool) {
         isAsking = true
         defer { isAsking = false }
+        askedOver = nil
         let target = seen?.app ?? ""
+        let elsewhere = !target.isEmpty && target != ownBundle
         let away = !isInFront()
-        if away {
+        // A step at the top of the screen is asked about in mind itself: the question would open over it,
+        // and stay there for seconds after the answer, with the step waiting under it.
+        let there = away && asksInPlace() && !reachesTheShowing(actions)
+        let approval = Approval(
+            action: question,
+            app: elsewhere ? AppDirectory.name(for: target) : "",
+            weight: Risk.weight(of: label),
+            comesForward: away && !there
+        )
+        var summons: Task<Bool, Never>?
+        if there {
+            // Put there, the question opens over the top of the screen, and stays a while whatever is answered.
+            coveredUntil = ContinuousClock.now + showing
+            summons = Task { [pilot, ownBundle, patience] in
+                guard (try? await Task.sleep(for: patience)) != nil else { return false }
+                // Begun, it is seen through: given up half way, there would be no telling which app is in front.
+                return await Task { (try? await pilot.run(PilotRequest(actions: [.openApp(ownBundle)], observe: nil))) != nil }.value
+            }
+        } else if away {
             _ = try await pilot.run(PilotRequest(actions: [.openApp(ownBundle)], observe: nil))
         }
-        let approved = await ask(Approval(action: question, app: target.isEmpty || target == ownBundle ? "" : AppDirectory.name(for: target)))
+        let put = ContinuousClock.now
+        let approved = await ask(approval)
+        summons?.cancel()
+        let summoned = await summons?.value ?? false
+        let took = (ContinuousClock.now - put).components
+        journal.append([
+            "asked " + (summons != nil ? "in the Live Activity" : away ? "in mind, brought to the front" : "in mind"),
+            (approved ? "allowed" : "refused") + " after \(took.seconds * 1000 + took.attoseconds / 1_000_000_000_000_000) ms",
+        ].joined(separator: ", ") + (summoned ? ", mind having come to the front" : ""))
         try Task.checkCancellation()
-        if approved, away, !target.isEmpty, target != ownBundle {
+        guard approved, away, elsewhere else { return (approved, false) }
+        if summons != nil, !summoned, !isInFront() {
+            // Allowed where the person was. Nothing was left, but the question took its time.
+            askedOver = target
+        } else {
             _ = try await pilot.run(PilotRequest(actions: [.openApp(target)], observe: nil, askerInFront: isInFront()))
-            return (true, true)
         }
-        return (approved, false)
+        return (true, true)
     }
 }

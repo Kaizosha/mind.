@@ -63,7 +63,7 @@ No model is asked about these. They are in `App/Voice/Spoken.swift`.
 | "stop listening", "mic off", "close the microphone" | The microphone is turned off and the session is kept. Mic On in the Live Activity turns it on again. |
 | "no", "don't", "don't do that", to a step waiting to be allowed | The step is refused. |
 
-There is no word that allows a step. Something that sends, pays or deletes is allowed by hand.
+There is no word that allows a step. Something that sends, pays or deletes is allowed by hand: with Allow in the app, or with Allow in the Live Activity.
 
 ## Its own voice
 

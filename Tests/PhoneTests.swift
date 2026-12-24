@@ -345,6 +345,47 @@ struct DirectoryAndRiskTests {
         #expect(!Risk.holdsReturnKey("Search"))
         #expect(!Risk.holdsReturnKey("delete"))
     }
+
+    @Test func weighsWhatAStepDoes() {
+        #expect(Risk.weight(of: "Send") == .sends)
+        #expect(Risk.weight(of: "Post") == .sends)
+        #expect(Risk.weight(of: "Call") == .sends)
+        #expect(Risk.weight(of: "Pay $4.99") == .spends)
+        #expect(Risk.weight(of: "Place Order") == .spends)
+        #expect(Risk.weight(of: "Subscribe") == .spends)
+        #expect(Risk.weight(of: "Delete Contact") == .destroys)
+        #expect(Risk.weight(of: "Sign Out") == .destroys)
+        #expect(Risk.weight(of: "Erase All Content and Settings") == .destroys)
+        // Of two things a label says, the heavier counts, whichever comes first.
+        #expect(Risk.weight(of: "Send and Delete") == .destroys)
+        #expect(Risk.weight(of: "Delete and Pay") == .destroys)
+        #expect(Risk.weight(of: "Send and Pay") == .spends)
+        // A label with none of the words only sends, and part of a longer word is not the word.
+        #expect(Risk.weight(of: "General") == .sends)
+        #expect(Risk.weight(of: "Payments") == .sends)
+        // The question the person reads weighs as its label does.
+        #expect(Risk.weight(of: "Tap “Delete Contact”") == .destroys)
+        #expect(Risk.weight(of: "Press “Pay” on the keyboard") == .spends)
+        #expect(Risk.weight(of: "siri delete my alarms") == .destroys)
+
+        #expect(!Risk.Weight.sends.costs)
+        #expect(Risk.Weight.spends.costs)
+        #expect(Risk.Weight.destroys.costs)
+    }
+
+    @Test func everyWeightyWordIsOneThatIsAskedAbout() {
+        // A word weighed here and not held there would never be weighed at all.
+        let held = Risk.words.union(Risk.phrases)
+        #expect(Risk.spending.isSubset(of: held))
+        #expect(Risk.destroying.isSubset(of: held))
+        #expect(Risk.spending.isDisjoint(with: Risk.destroying))
+    }
+
+    @Test func aQuestionSaysWhereTheStepIs() {
+        #expect(Approval(action: "Tap “Send”", app: "Messages").question == "Tap “Send” in Messages")
+        #expect(Approval(action: "Call 555 0100", app: "").question == "Call 555 0100")
+        #expect(Approval(action: "Tap “Send”", app: "Messages").weight == .sends)
+    }
 }
 
 struct LaunchTests {

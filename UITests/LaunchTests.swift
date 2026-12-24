@@ -16,6 +16,7 @@ final class LaunchTests: XCTestCase {
         // model is a server with no address, so nothing is sent anywhere.
         app.launchEnvironment["MIND_VOICE"] = "0"
         app.launchEnvironment["MIND_SPEAKS"] = "0"
+        app.launchEnvironment["MIND_SOUNDS"] = "0"
         app.launchEnvironment["MIND_PROVIDER"] = "compatible"
         app.launchEnvironment["MIND_BASE"] = "nowhere"
         // Nothing is read from the simulator and nothing is left on it: Home begins empty each time, and
@@ -317,7 +318,12 @@ final class LaunchTests: XCTestCase {
         action.tap()
         XCTAssertTrue(element("session.field").waitForExistence(timeout: Self.patience))
         XCTAssertFalse(element("start.primary").exists, "It goes straight to the conversation.")
+        // The system opened the app, so nothing here waited for the sheet to finish rising, and a tap that
+        // comes while it rises lands where the button is not yet. A finger would find it there and tap again.
         element("session.close").tap()
+        if !element("home.speak").waitForExistence(timeout: 3), element("session.close").exists {
+            element("session.close").tap()
+        }
         XCTAssertTrue(element("home.speak").waitForExistence(timeout: 5))
         app.terminate()
     }
