@@ -72,6 +72,8 @@ Then choose a model in the app, under Preferences, Model, and tap Speak. On an i
 - [Models](Docs/MODELS.md): Claude, a server, Apple Intelligence, and what each is sent.
 - [Testing](Docs/TESTING.md): the checks, the stand-in model, and the hooks for trying things.
 - [Release](Docs/RELEASE.md): TestFlight, and what a TestFlight build can and cannot do.
+- [App Review](Docs/APP-REVIEW.md): how it stands against Apple's guidelines, what is in App Store Connect, and what is left for the owner.
+- [The listing](Docs/LISTING.md): the words on the App Store record.
 - [AGENTS.md](AGENTS.md): the rules for changing this app, for people and for AI agents.
 
 ## Checks
