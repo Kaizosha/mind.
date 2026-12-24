@@ -1,0 +1,644 @@
+#!/usr/bin/env python3
+"""Builds, installs and starts mind. and its Pilot.
+
+    Scripts/pilot start               on the simulator named mind iPhone, or else the one that is running
+    Scripts/pilot start phone         on the iPhone paired with this Mac
+    Scripts/pilot start "My iPhone"   on the iPhone or simulator with that in its name
+    Scripts/pilot start --headless    without bringing the simulator's window up
+    Scripts/pilot start phone --pilot-only   the Pilot alone, for an iPhone that has mind. from TestFlight
+    Scripts/pilot try                 has mind. do one small harmless thing, with a stand-in for the model
+    Scripts/pilot try phone           the same on the iPhone, when a simulator was started after it
+    Scripts/pilot stop
+    Scripts/pilot status
+    Scripts/pilot devices
+
+On an iPhone the Pilot is an app of its own, and being opened is all it needs to start. This Mac puts it
+and mind. there, and from then on mind. starts the Pilot itself: the Mac can sleep or be elsewhere.
+The iPhone needs this once more only after it has been restarted, because a Mac is what loads Apple's
+testing tools onto an iPhone and a restart unloads them. It needs Developer Mode on, and has to be
+unlocked while this runs.
+
+In a simulator the Pilot is a UI test that this Mac holds up, and it stops when the Mac does.
+"""
+
+import argparse
+import ipaddress
+import json
+import os
+import select
+import signal
+import socket
+import subprocess
+import sys
+import tempfile
+import time
+import urllib.error
+import urllib.request
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parent.parent
+PROJECT = ROOT / "mind.xcodeproj"
+# What is built, and the Pilot's log, go beside Xcode's own and not in this folder. A folder that iCloud
+# keeps, as Desktop and Documents often are, would have it all uploaded, and then taken off this Mac again
+# in the middle of a build.
+DERIVED = Path.home() / "Library" / "Developer" / "Xcode" / "DerivedData" / "mind-build"
+STATE = DERIVED / "Pilot"
+RECORD = STATE / "pilot.json"
+LOG = STATE / "pilot.log"
+APP = json.loads((ROOT / "app.json").read_text())
+PORT = 28417
+OWN_SIMULATOR = "mind iPhone"
+# The app Xcode wraps the Pilot in, and the program inside it.
+RUNNER = APP["bundleId"] + ".Pilot.xctrunner"
+RUNNER_NAME = APP["product"] + "Pilot-Runner"
+
+
+def fail(message):
+    print(message, file=sys.stderr)
+    sys.exit(1)
+
+
+def say(message):
+    print(message, flush=True)
+
+
+def capture(*command):
+    return subprocess.run(command, capture_output=True, text=True).stdout
+
+
+def run(*command):
+    """Runs a step and says nothing of it unless it fails. Then it gives what the step said, errors first."""
+    done = subprocess.run([str(part) for part in command], cwd=ROOT, capture_output=True, text=True, errors="replace")
+    if done.returncode != 0:
+        said = (done.stdout + done.stderr).strip().splitlines()
+        wrong = [line for line in said if "error" in line.lower()] or said
+        fail("That did not work: " + " ".join(str(part) for part in command[:3]) + " ...\n" + "\n".join(wrong[-25:]))
+
+
+def simulators():
+    try:
+        listed = json.loads(capture("xcrun", "simctl", "list", "devices", "--json"))
+    except ValueError:
+        return []
+    found = []
+    for runtime, devices in listed.get("devices", {}).items():
+        if "iOS" not in runtime:
+            continue
+        for device in devices:
+            if device.get("isAvailable"):
+                found.append({
+                    "name": device["name"], "udid": device["udid"], "kind": "simulator",
+                    "up": device.get("state") == "Booted",
+                })
+    return found
+
+
+def phones():
+    with tempfile.TemporaryDirectory() as folder:
+        path = Path(folder) / "devices.json"
+        subprocess.run(["xcrun", "devicectl", "list", "devices", "--json-output", str(path)], capture_output=True)
+        try:
+            listed = json.loads(path.read_text())
+        except (OSError, ValueError):
+            return []
+    found = []
+    for device in listed.get("result", {}).get("devices", []):
+        hardware = device.get("hardwareProperties", {})
+        if hardware.get("reality") != "physical" or hardware.get("platform") != "iOS":
+            continue
+        link = device.get("connectionProperties", {})
+        if link.get("pairingState") != "paired":
+            continue
+        found.append({
+            "name": device.get("deviceProperties", {}).get("name", "an iPhone"), "udid": hardware.get("udid", ""),
+            "kind": "phone", "up": link.get("tunnelState") == "connected", "link": link.get("tunnelIPAddress"),
+        })
+    return found
+
+
+def link_address(udid):
+    """This Mac's own address on the private link Xcode keeps to a paired iPhone. The iPhone can reach a
+    server here through it, with no need of the permission iOS wants for the local network."""
+    far = next((device.get("link") for device in phones() if device["udid"] == udid), None)
+    if not far:
+        return None
+    try:
+        network = ipaddress.ip_network(far + "/64", strict=False)
+    except ValueError:
+        return None
+    words = capture("ifconfig").split()
+    for index, word in enumerate(words[:-1]):
+        if word != "inet6":
+            continue
+        near = words[index + 1].split("%")[0]
+        try:
+            if near != far and ipaddress.ip_address(near) in network:
+                return near
+        except ValueError:
+            pass
+    return None
+
+
+def locked(device):
+    """Whether the iPhone is locked. None when it does not answer."""
+    with tempfile.TemporaryDirectory() as folder:
+        path = Path(folder) / "lock.json"
+        try:
+            subprocess.run(
+                ["xcrun", "devicectl", "device", "info", "lockState", "--device", device["udid"], "--json-output", str(path)],
+                capture_output=True, timeout=60,
+            )
+            return bool(json.loads(path.read_text())["result"]["passcodeRequired"])
+        except (OSError, ValueError, KeyError, TypeError, subprocess.TimeoutExpired):
+            return None
+
+
+def pilot_pids(device):
+    """The Pilot's processes on an iPhone. None when the iPhone does not answer."""
+    with tempfile.TemporaryDirectory() as folder:
+        path = Path(folder) / "processes.json"
+        try:
+            subprocess.run(
+                ["xcrun", "devicectl", "device", "info", "processes", "--device", device["udid"], "--json-output", str(path)],
+                capture_output=True, timeout=60,
+            )
+            listed = json.loads(path.read_text())["result"]["runningProcesses"]
+        except (OSError, ValueError, KeyError, TypeError, subprocess.TimeoutExpired):
+            return None
+    return [each["processIdentifier"] for each in listed if str(each.get("executable", "")).endswith("/" + RUNNER_NAME)]
+
+
+def describe(device):
+    state = "running" if device["up"] else "not running"
+    if device["kind"] == "phone":
+        state = "connected" if device["up"] else "paired"
+    return device["name"] + " (" + device["kind"] + ", " + state + ")"
+
+
+def plain(name):
+    return name.lower().replace("’", "'")
+
+
+def pick(target):
+    sims = simulators()
+    if not target:
+        # The simulator kept for this comes first, running or not, so that nobody else's is taken over.
+        own = sorted((device for device in sims if device["name"] == OWN_SIMULATOR), key=lambda device: not device["up"])
+        if own:
+            return own[0]
+        running = [device for device in sims if device["up"]]
+        if len(running) == 1:
+            return running[0]
+        if len(running) > 1:
+            fail("More than one simulator is running. Name one: Scripts/pilot start <part of its name>\n  "
+                 + "\n  ".join(describe(device) for device in running))
+        fail("No simulator is running. Start one from Xcode, or name an iPhone: Scripts/pilot start <part of its name>")
+    wanted = target.lower()
+    if wanted == "sim":
+        return pick(None)
+    if wanted == "phone":
+        paired = phones()
+        if not paired:
+            fail("No iPhone is paired with this Mac. Connect one with a cable, unlock it, and trust this Mac when it asks.")
+        if len(paired) > 1:
+            fail("More than one iPhone is paired with this Mac. Start it on the one you mean:\n  "
+                 + "\n  ".join('Scripts/pilot start "' + device["name"] + '"' for device in paired))
+        return paired[0]
+    everything = phones() + sims
+    named = [device for device in everything if wanted == device["udid"].lower()]
+    if named:
+        return named[0]
+    # A name is typed with whichever apostrophe the keyboard gives.
+    wanted = plain(wanted)
+    matches = [device for device in everything if wanted in plain(device["name"])]
+    if len({device["kind"] for device in matches}) == 1:
+        exact = [device for device in matches if wanted == plain(device["name"])]
+        matches = exact or matches
+        if len(matches) > 1:
+            # Of simulators with one name, the running one is meant.
+            running = [device for device in matches if device["up"]]
+            matches = running if len(running) == 1 else matches
+    # A name that fits an iPhone and a simulator alike is never guessed at: "iPhone Air" is a simulator's
+    # whole name and part of an iPhone's, and starting on the wrong one takes over somebody's device.
+    if not matches:
+        fail('Nothing has "' + target + '" in its name. Scripts/pilot devices lists what there is.')
+    if len(matches) > 1:
+        fail('"' + target + '" could be any of these. Say more of the name, or give the identifier:\n  '
+             + "\n  ".join(describe(device) + "  " + device["udid"] for device in matches))
+    return matches[0]
+
+
+def destination(device):
+    platform = "iOS Simulator" if device["kind"] == "simulator" else "iOS"
+    return "platform=" + platform + ",id=" + device["udid"]
+
+
+def xcodebuild(device, *rest):
+    command = ["xcodebuild", "-project", PROJECT, "-destination", destination(device), "-derivedDataPath", DERIVED]
+    if device["kind"] == "phone":
+        # Lets Xcode make the signing profiles it needs, with the account that is signed in to it.
+        command.append("-allowProvisioningUpdates")
+    return [str(part) for part in command + list(rest)]
+
+
+def ask_pilot(path, post=False, wait=2):
+    request = urllib.request.Request(
+        "http://127.0.0.1:" + str(PORT) + path, data=b"" if post else None, headers={"X-Mind-Pilot": "1"},
+    )
+    try:
+        with urllib.request.urlopen(request, timeout=wait) as answer:
+            return json.loads(answer.read() or b"{}")
+    except (OSError, ValueError, urllib.error.URLError):
+        return None
+
+
+def show():
+    """Brings up the app that shows simulators: Device Hub, or Simulator in an older Xcode."""
+    developer = Path(capture("xcode-select", "-p").strip())
+    for app in (developer.parent / "Applications" / "DeviceHub.app", developer / "Applications" / "Simulator.app"):
+        if app.exists():
+            subprocess.run(["open", str(app)], capture_output=True)
+            return
+
+
+def records():
+    """What this Mac has started: a simulator's Pilot, an iPhone's, or both, and which of them last."""
+    try:
+        held = json.loads(RECORD.read_text())
+    except (OSError, ValueError):
+        return {}
+    if "kind" in held:
+        # Written by an earlier version, which kept one device.
+        held = {held["kind"]: held, "last": held["kind"]}
+    return held
+
+
+def remember(kind, entry):
+    """Keeps what was started on a simulator or on an iPhone, or forgets it when entry is None."""
+    held = records()
+    if entry is None:
+        held.pop(kind, None)
+        if held.get("last") == kind:
+            held["last"] = next((other for other in ("simulator", "phone") if other in held), None)
+    else:
+        held[kind] = entry
+        held["last"] = kind
+    STATE.mkdir(parents=True, exist_ok=True)
+    RECORD.write_text(json.dumps(held))
+
+
+def record(kind=None):
+    """The simulator's entry or the iPhone's. With no kind, the one that was started last."""
+    held = records()
+    return held.get(kind or held.get("last") or "")
+
+
+def alive(pid):
+    try:
+        os.kill(pid, 0)
+    except OSError:
+        return False
+    return True
+
+
+def stop_simulator(quiet=False):
+    """Ends the UI test this Mac holds up. True when there was one."""
+    held = record("simulator")
+    if not held or not alive(held["pid"]):
+        remember("simulator", None)
+        return False
+    # Asked nicely, the test ends by itself.
+    ask_pilot("/stop", post=True)
+    for _ in range(20):
+        if not alive(held["pid"]):
+            break
+        time.sleep(0.25)
+    if alive(held["pid"]):
+        try:
+            os.killpg(held["pid"], signal.SIGTERM)
+        except OSError:
+            pass
+    remember("simulator", None)
+    if not quiet:
+        say("Stopped the Pilot on " + held["name"] + ".")
+    return True
+
+
+def stop_phone():
+    """Ends the Pilot's app on the iPhone this Mac last put it on. True when there was something to say."""
+    held = record("phone")
+    if not held:
+        return False
+    pids = pilot_pids(held)
+    if pids is None:
+        say(held["name"] + " does not answer from here. To stop the Pilot on it, swipe " + RUNNER_NAME + " away in the app switcher.")
+        return True
+    for pid in pids:
+        subprocess.run(
+            ["xcrun", "devicectl", "device", "process", "signal", "--device", held["udid"], "--pid", str(pid), "--signal", "SIGKILL"],
+            capture_output=True,
+        )
+    if pids:
+        say("Stopped the Pilot on " + held["name"] + ". mind. starts it again the next time it is asked for something.")
+    return bool(pids)
+
+
+def stop():
+    stopped = stop_simulator()
+    stopped = stop_phone() or stopped
+    if not stopped:
+        say("The Pilot is not running.")
+
+
+def start(target, headless=False, pilot_only=False):
+    device = pick(target)
+    say("Using " + describe(device) + ".")
+    simulated = device["kind"] == "simulator"
+    if simulated and pilot_only:
+        fail("--pilot-only is for an iPhone. A simulator has no other way to get mind.")
+    if not simulated:
+        state = locked(device)
+        if state:
+            fail(device["name"] + " is locked. Unlock it, keep it awake, and run this again.")
+        if state is None:
+            say(device["name"] + " does not answer yet. If this fails, connect it with a cable, unlock it, and trust this Mac.")
+    if simulated:
+        stop_simulator(quiet=True)
+    if not PROJECT.exists():
+        run(sys.executable, ROOT / "Scripts" / "generate-project.py")
+    if simulated and not device["up"]:
+        say("Starting the simulator.")
+        run("xcrun", "simctl", "boot", device["udid"])
+        subprocess.run(["xcrun", "simctl", "bootstatus", device["udid"]], capture_output=True)
+
+    if not pilot_only:
+        say("Building mind.")
+        run(*xcodebuild(device, "-scheme", "mind", "-quiet", "build"))
+    say("Building the Pilot.")
+    run(*xcodebuild(device, "-scheme", "mindPilot", "-quiet", "build-for-testing"))
+
+    products = DERIVED / "Build" / "Products" / ("Debug-iphonesimulator" if simulated else "Debug-iphoneos")
+    app = products / (APP["product"] + ".app")
+    if simulated:
+        say("Installing mind.")
+        run("xcrun", "simctl", "install", device["udid"], app)
+    else:
+        if not pilot_only:
+            say("Installing mind.")
+            run("xcrun", "devicectl", "device", "install", "app", "--device", device["udid"], app)
+        say("Installing the Pilot.")
+        run("xcrun", "devicectl", "device", "install", "app", "--device", device["udid"], products / (RUNNER_NAME + ".app"))
+        start_on_phone(device, pilot_only)
+        return
+
+    # A simulator's Pilot is a UI test, and runs for as long as this Mac holds it up.
+    say("Starting the Pilot.")
+    STATE.mkdir(parents=True, exist_ok=True)
+    with open(LOG, "w") as log:
+        process = subprocess.Popen(
+            xcodebuild(device, "-scheme", "mindPilot", "-only-testing:mindPilot/PilotTests/testServe", "test-without-building"),
+            cwd=ROOT, stdout=log, stderr=subprocess.STDOUT, stdin=subprocess.DEVNULL, start_new_session=True,
+        )
+    remember("simulator", {"pid": process.pid, "udid": device["udid"], "name": device["name"], "kind": "simulator"})
+
+    up = False
+    for _ in range(240):
+        if process.poll() is not None:
+            break
+        up = ask_pilot("/status", wait=1) is not None
+        if up:
+            break
+        time.sleep(0.5)
+    if not up:
+        tail = "\n".join(LOG.read_text(errors="replace").splitlines()[-25:])
+        if process.poll() is None:
+            try:
+                os.killpg(process.pid, signal.SIGTERM)
+            except OSError:
+                pass
+        remember("simulator", None)
+        fail("The Pilot did not start. The end of " + str(LOG) + ":\n" + tail)
+
+    run("xcrun", "simctl", "launch", device["udid"], APP["bundleId"])
+    if not headless:
+        show()
+    say("The Pilot is running on " + device["name"] + ". mind. is open: ask it for something.")
+    say("It runs until you stop it with Scripts/pilot stop, or this Mac sleeps.")
+
+
+def start_on_phone(device, pilot_only=False):
+    """On an iPhone the Pilot is an app, and being opened is all it needs. It then opens mind. itself."""
+    say("Starting the Pilot.")
+    opened = subprocess.run(
+        # Started from here, the first run can wait for the passcode that allows automation, so it is told not to
+        # give up on a slow start the way it does when mind. opens it.
+        ["xcrun", "devicectl", "device", "process", "launch", "--device", device["udid"], "--terminate-existing",
+         "--environment-variables", json.dumps({"MIND_PILOT_PATIENT": "1"}), RUNNER],
+        capture_output=True, text=True, errors="replace",
+    )
+    if opened.returncode != 0:
+        said = (opened.stdout + opened.stderr).strip().splitlines()
+        fail("The Pilot could not be opened on " + device["name"] + ".\n" + "\n".join(said[-8:]))
+    # One that cannot reach Apple's testing tools ends at once, so it is given a little time to show that it stays.
+    time.sleep(5)
+    if pilot_pids(device) == []:
+        fail("The Pilot opened on " + device["name"] + " and ended at once. Unlock the iPhone, see that Developer Mode "
+             "is on in Settings, Privacy & Security, and run this again.")
+    remember("phone", {"udid": device["udid"], "name": device["name"], "kind": "phone"})
+    say("The Pilot is running on " + device["name"] + ", and it has opened mind. Ask it for something.")
+    say("If mind. has not come up, look at the iPhone: the first time, it asks for its passcode to allow UI "
+        "automation, and the developer may need trusting in Settings, General, VPN & Device Management.")
+    if pilot_only:
+        say("A build of mind. from TestFlight may not open another app, so it cannot start the Pilot itself: when "
+            "the Pilot is not running, open mindPilot-Runner from the Home Screen.")
+    else:
+        say("The iPhone does not need this Mac from here: mind. starts the Pilot itself when it is not running.")
+    say("Run this again only after the iPhone has been restarted, or to put a new build on it.")
+
+
+def open_mind(held, settings=None):
+    """Starts mind. afresh where the Pilot is. The settings last for that one run of it."""
+    if held["kind"] == "simulator":
+        environment = dict(os.environ)
+        for name, value in (settings or {}).items():
+            environment["SIMCTL_CHILD_" + name] = value
+        command = ["xcrun", "simctl", "launch", "--terminate-running-process", held["udid"], APP["bundleId"]]
+        return subprocess.run(command, capture_output=True, env=environment).returncode == 0
+    command = ["xcrun", "devicectl", "device", "process", "launch", "--device", held["udid"], "--terminate-existing"]
+    if settings:
+        command += ["--environment-variables", json.dumps(settings)]
+    return subprocess.run(command + [APP["bundleId"]], capture_output=True).returncode == 0
+
+
+def mind_account(held):
+    """What mind. on an iPhone wrote down of its last run: how its sound and its Pilot went, and how the
+    run ended. For saying what happened when a trial does not get where it was going."""
+    if held["kind"] == "simulator":
+        return ""
+    found = []
+    with tempfile.TemporaryDirectory() as folder:
+        for name in ("voice.json", "trace.json"):
+            target = os.path.join(folder, name)
+            subprocess.run(
+                ["xcrun", "devicectl", "device", "copy", "from", "--device", held["udid"], "--source", "Documents/" + name,
+                 "--destination", target, "--domain-type", "appDataContainer", "--domain-identifier", APP["bundleId"]],
+                capture_output=True,
+            )
+            try:
+                kept = json.loads(Path(target).read_text())
+            except (OSError, ValueError):
+                continue
+            if name == "voice.json" and isinstance(kept, list):
+                found += ["  " + str(line) for line in kept[-8:]]
+            elif isinstance(kept, dict) and kept.get("ending"):
+                found.append("  its last run ended: " + str(kept["ending"])[:300])
+    return "\n".join(found)
+
+
+def in_short(calls):
+    """What a stand-in asked for in one turn: open_app Calculator, or tap x5."""
+    parts = []
+    for tool, arguments in calls:
+        word = tool + (" " + str(arguments["name"]) if "name" in arguments else "")
+        if parts and parts[-1][0] == word:
+            parts[-1][1] += 1
+        else:
+            parts.append([word, 1])
+    return ", ".join(word + (" x" + str(times) if times > 1 else "") for word, times in parts)
+
+
+def try_out(where=None):
+    """Shows that mind. can work the device, with no key and no model: a stand-in on this Mac plays the
+    model. On an iPhone it opens Calculator and adds 2 and 3, so nothing of the person's is read or changed.
+    A simulator has no Calculator, and there it looks up the iOS version in Settings."""
+    held = record({"phone": "phone", "sim": "simulator"}.get(where))
+    # On an iPhone mind. starts the Pilot itself if it has to. A simulator's has to be up already.
+    if not held or (held["kind"] == "simulator" and not alive(held["pid"])):
+        fail("The Pilot is not running. Start it first with Scripts/pilot start.")
+    simulated = held["kind"] == "simulator"
+    if not simulated and locked(held):
+        fail(held["name"] + " is locked. Unlock it, keep it awake, and run this again.")
+    host = "127.0.0.1" if simulated else link_address(held["udid"])
+    if not host:
+        fail("This Mac has no link to " + held["name"] + " just now. Unlock the iPhone, give it a moment, and run this again.")
+    with socket.socket(socket.AF_INET6 if ":" in host else socket.AF_INET) as probe:
+        probe.bind((host, 0))
+        port = probe.getsockname()[1]
+    address = "http://" + ("[" + host + "]" if ":" in host else host) + ":" + str(port) + "/v1"
+    server = subprocess.Popen(
+        [sys.executable, "-u", str(ROOT / "Scripts" / "rehearse.py"), "--host", host, "--port", str(port), "--delay", "0"],
+        stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True,
+    )
+    if simulated:
+        scene, task, proof, plan = "about", "What version of iOS is this?", "It says", "look up the iOS version in Settings"
+    else:
+        scene, task, proof, plan = "sum", "Add 2 and 3 in Calculator", "the display says 5.", "open Calculator and add 2 and 3"
+    say("Trying mind. on " + held["name"] + ": a stand-in for the model has it " + plan + ".")
+    answer, steps, began, ended, seen, account = None, 0, None, None, "", ""
+    try:
+        if not server.stdout.readline():
+            fail("The stand-in could not start on " + address + ".")
+        opened = open_mind(held, {
+            "MIND_PROVIDER": "compatible", "MIND_BASE": address, "MIND_MODEL": scene,
+            "MIND_AUTORUN": task, "MIND_SPEAKS": "0", "MIND_TRACE": "1",
+        })
+        if not opened:
+            fail("mind. could not be opened on " + held["name"] + ". Is it installed, and the device unlocked?")
+        deadline = time.time() + 90
+        while answer is None and time.time() < deadline:
+            readable, _, _ = select.select([server.stdout], [], [], max(deadline - time.time(), 0))
+            if not readable:
+                break
+            line = server.stdout.readline()
+            if not line:
+                break
+            seen, arrow, decision = line.rstrip("\n").partition(" -> ")
+            if not arrow:
+                continue
+            began, ended = began or time.time(), time.time()
+            if decision.startswith("["):
+                steps += 1
+                say("  " + in_short(json.loads(decision)))
+            else:
+                answer = decision
+    finally:
+        # The stand-in says what it decided before it has sent it. mind. is given a moment to be sent
+        # the answer, and to write its record of the run, before either is taken away.
+        time.sleep(1.2)
+        server.terminate()
+        time.sleep(0.8)
+        # Its own account is read before it is opened again, which begins a new one.
+        account = "" if answer and proof in answer else mind_account(held)
+        # Opened again plainly, which puts it back on the person's own settings.
+        open_mind(held)
+    account = "\nWhat mind. wrote down:\n" + account if account else ""
+    if answer is None:
+        fail("mind. did not get to an answer. " + ("It stopped after " + str(steps) + " steps." if began else
+             "It never asked the stand-in anything: look at its screen for what it says.") + account)
+    say("mind. answered: " + answer)
+    if "alert from iOS" in seen:
+        fail("iOS is asking something on " + held["name"] + " and that is in the way. Answer it there, then run this again.")
+    if proof not in answer:
+        fail("That is not what it was after, so something on the way did not work. The screen it last had: "
+             + (seen[:160] or "none") + "." + account)
+    say("From its first look at the screen to its answer: %.1f seconds, in %d steps." % (ended - began, steps))
+
+
+def status():
+    held = records()
+    known = False
+    simulator = held.get("simulator")
+    if simulator and alive(simulator["pid"]):
+        known = True
+        say("The Pilot was started on " + simulator["name"] + " (simulator). Its log is " + str(LOG) + ".")
+        answer = ask_pilot("/status")
+        if answer:
+            say("It answers: " + str(answer.get("deviceName")) + ", " + str(answer.get("system")) + ", up " + str(int(answer.get("uptime", 0))) + " s.")
+        else:
+            say("It does not answer yet.")
+    phone = held.get("phone")
+    if phone:
+        known = True
+        pids = pilot_pids(phone)
+        if pids is None:
+            say(phone["name"] + " does not answer from here, so this Mac cannot tell. mind. on the iPhone says whether the Pilot is ready.")
+        elif pids:
+            say("The Pilot is running on " + phone["name"] + ".")
+        else:
+            say("The Pilot is not running on " + phone["name"] + ". mind. starts it when it is asked for something.")
+    if not known:
+        say("The Pilot is not running.")
+
+
+def devices():
+    for device in phones() + sorted(simulators(), key=lambda device: (not device["up"], device["name"])):
+        say(describe(device) + "  " + device["udid"])
+
+
+def main():
+    parser = argparse.ArgumentParser(description="Builds, installs and starts mind. and its Pilot.")
+    commands = parser.add_subparsers(dest="command", required=True)
+    starting = commands.add_parser("start", help="build both, install mind., and start the Pilot")
+    starting.add_argument("device", nargs="?", help="part of the name of an iPhone or a simulator")
+    starting.add_argument("--headless", action="store_true", help="leave the simulator's window alone")
+    starting.add_argument("--pilot-only", action="store_true", help="install and start the Pilot alone, leaving the mind. that is on the iPhone as it is")
+    trying = commands.add_parser("try", help="have mind. do one small harmless thing, with a stand-in for the model")
+    trying.add_argument("where", nargs="?", choices=["phone", "sim"], help="the iPhone or the simulator; without it, whichever was started last")
+    commands.add_parser("stop", help="stop the Pilot")
+    commands.add_parser("status", help="say whether the Pilot is running")
+    commands.add_parser("devices", help="list iPhones and simulators")
+    options = parser.parse_args()
+    if options.command == "start":
+        start(options.device, options.headless, options.pilot_only)
+    elif options.command == "try":
+        try_out(options.where)
+    elif options.command == "stop":
+        stop()
+    elif options.command == "status":
+        status()
+    else:
+        devices()
+
+
+if __name__ == "__main__":
+    main()

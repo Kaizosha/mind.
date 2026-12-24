@@ -1,0 +1,386 @@
+import Foundation
+import Testing
+@testable import mind
+
+struct PlannerTests {
+    static let screen = Fixture.screen([
+        Fixture.element("nav-bar", "Messages", x: 200, y: 80, width: 400),
+        Fixture.element("field", "Message", x: 180, y: 700, width: 300, focused: true),
+        Fixture.element("button", "Send", x: 370, y: 700, width: 40, height: 40),
+        Fixture.element("button", "Details", x: 360, y: 80, enabled: false),
+        Fixture.element("text", "Delete this later", x: 200, y: 300, width: 300),
+    ])
+
+    static func plan(_ name: String, _ input: JSON, screen: PilotObservation? = PlannerTests.screen, scale: Double = 1) throws -> Plan {
+        try Planner.plan(Fixture.call(name, input), on: screen, scale: scale)
+    }
+
+    @Test func tapsAnItemByItsNumber() throws {
+        let plan = try Self.plan("tap", ["element": 2])
+        #expect(plan.actions == [PilotAction.tap(180, 700).aiming])
+        #expect(plan.done == #"Tapped field "Message"."#)
+        #expect(plan.doing == "Tapping Message")
+        #expect(plan.risk == nil)
+        #expect(plan.touches)
+    }
+
+    static let keypad = Fixture.screen(app: "com.apple.calculator", [
+        Fixture.element("button", "History", x: 42, y: 90),
+        Fixture.element("text", "Last Expression", x: 361, y: 257, value: "34 × 16"),
+        Fixture.element("item", "Edit field", x: 210, y: 319, value: "544"),
+        Fixture.element("key", "All Clear", x: 161, y: 413),
+        Fixture.element("key", "4", x: 62, y: 609),
+        Fixture.element("key", "5", x: 161, y: 609),
+        Fixture.element("key", "Add", x: 359, y: 707),
+        Fixture.element("button", "Add", x: 359, y: 90),
+        Fixture.element("image", "", x: 200, y: 500),
+    ])
+
+    @Test func aLabelCatchesANumberThatIsAnotherItems() throws {
+        // The number and the label agree: nothing more is said.
+        let agreed = try Self.plan("tap", ["element": 5, "label": "4"], screen: Self.keypad)
+        #expect(agreed.actions == [PilotAction.tap(62, 609).aiming])
+        #expect(agreed.done == #"Tapped key "4"."#)
+        // The number is the display's and the label the key's: the key is what was meant.
+        let slipped = try Self.plan("tap", ["element": 3, "label": "4"], screen: Self.keypad)
+        #expect(slipped.actions == [PilotAction.tap(62, 609).aiming])
+        #expect(slipped.done == #"Tapped key "4". That is item 5, which has the label given. Item 3, the number given, is item "Edit field"."#)
+        #expect(slipped.aim == Plan.Aim(label: "4", type: "key"))
+        // Quotes copied from the list, and another case, are the same label.
+        #expect(try Self.plan("tap", ["element": 1, "label": "\"all clear\""], screen: Self.keypad).actions == [PilotAction.tap(161, 413).aiming])
+        // By its label alone, when one item has it.
+        #expect(try Self.plan("tap", ["label": "5"], screen: Self.keypad).actions == [PilotAction.tap(161, 609).aiming])
+    }
+
+    @Test func aRunOfLabelsIsThatManyTaps() throws {
+        let call = Fixture.call("tap", ["labels": ["All Clear", "4", 5, "Add"]], id: "run")
+        let parts = Planner.parts(of: call)
+        #expect(parts.map(\.id) == ["run", "run", "run", "run"])
+        // A digit written as a number is still a label here, and each press is planned like any other.
+        let plans = parts.map { try? Planner.plan($0, on: Self.keypad, scale: 1) }
+        #expect(plans[0]?.actions == [PilotAction.tap(161, 413).aiming])
+        #expect(plans[1]?.actions == [PilotAction.tap(62, 609).aiming])
+        #expect(plans[2]?.actions == [PilotAction.tap(161, 609).aiming])
+        #expect(plans[1]?.pressesKey == true)
+        // Two things are called Add, and a run does not guess between them.
+        #expect(plans[3] == nil)
+        // Anything else is itself.
+        #expect(Planner.parts(of: Fixture.call("tap", ["element": 2])).count == 1)
+        #expect(Planner.parts(of: Fixture.call("type", ["text": "x", "labels": ["a"]])).count == 1)
+        #expect(Planner.parts(of: Fixture.call("tap", ["labels": []])).count == 1)
+    }
+
+    @Test func aSignIsTheKeyItStandsFor() throws {
+        // No item is called AC or +, and one key is what each stands for.
+        #expect(try Self.plan("tap", ["label": "AC"], screen: Self.keypad).actions == [PilotAction.tap(161, 413).aiming])
+        #expect(try Self.plan("tap", ["label": "+"], screen: Self.keypad).actions == [PilotAction.tap(359, 707).aiming])
+        // A sign nothing stands for is not guessed at.
+        #expect(throws: ToolFailure.self) { try Self.plan("tap", ["label": "="], screen: Self.keypad) }
+    }
+
+    @Test func aLineCopiedFromTheListIsItsLabel() throws {
+        #expect(try Self.plan("tap", ["element": 5, "label": "key \"4\" "], screen: Self.keypad).done == #"Tapped key "4"."#)
+        #expect(try Self.plan("tap", ["element": 3, "label": "key \"5\""], screen: Self.keypad).actions == [PilotAction.tap(161, 609).aiming])
+    }
+
+    @Test func severalPressesAreToldOfTogether() {
+        let joined = Operator.together([
+            ToolOutcome(id: "a", name: "tap", text: "Tapped key \"4\".", failed: false),
+            ToolOutcome(id: "a", name: "tap", text: "Nothing was tapped.", failed: true),
+            ToolOutcome(id: "a", name: "tap", text: "Not done: an earlier step failed.", failed: true),
+            ToolOutcome(id: "a", name: "tap", text: "Not done: an earlier step failed.", failed: true),
+            ToolOutcome(id: "b", name: "type", text: "Typed \"x\".", failed: false),
+        ])
+        #expect(joined == [
+            ToolOutcome(id: "a", name: "tap", text: "Tapped key \"4\". Nothing was tapped. Not done: an earlier step failed.", failed: true),
+            ToolOutcome(id: "b", name: "type", text: "Typed \"x\".", failed: false),
+        ])
+    }
+
+    @Test func aLabelThatSettlesNothingStopsTheTap() throws {
+        // Two items are called Add, so the label cannot say which was meant.
+        #expect(throws: ToolFailure(#"Nothing was tapped: item 3 is item "Edit field", not "Add", and items 7, 8 all have that label. Give the number of the one you mean."#)) {
+            try Self.plan("tap", ["element": 3, "label": "Add"], screen: Self.keypad)
+        }
+        #expect(throws: ToolFailure.self) { try Self.plan("tap", ["element": 3, "label": "Subtract"], screen: Self.keypad) }
+        #expect(throws: ToolFailure.self) { try Self.plan("tap", ["label": "Add"], screen: Self.keypad) }
+    }
+
+    @Test func aLabelIsNotHeldAgainstWhatCannotBeChecked() throws {
+        // A thing with no words of its own goes by its number, whatever the model calls it.
+        #expect(try Self.plan("tap", ["element": 9, "label": "the picture"], screen: Self.keypad).actions == [PilotAction.tap(200, 500).aiming])
+        // Part of a long label is enough, and so is the value an item shows.
+        #expect(try Self.plan("tap", ["element": 2, "label": "Last Expr"], screen: Self.keypad).actions == [PilotAction.tap(361, 257).aiming])
+        #expect(try Self.plan("tap", ["element": 3, "label": "544"], screen: Self.keypad).actions == [PilotAction.tap(210, 319).aiming])
+        // A place given in pixels is not an item, and its label is not looked up.
+        #expect(try Self.plan("tap", ["x": 20, "y": 30, "label": "4"], screen: Self.keypad).actions == [PilotAction.tap(20, 30).aiming])
+    }
+
+    @Test func marksWhatIsAimedAtTheScreen() throws {
+        #expect(try Self.plan("tap", ["element": 2]).actions.map(\.aimed) == [true])
+        #expect(try Self.plan("tap", ["x": 20, "y": 30]).isAimed)
+        #expect(try Self.plan("swipe", ["x1": 1, "y1": 2, "x2": 3, "y2": 4]).isAimed)
+        // A scroll goes by the middle of the screen whatever is on it, and typing goes wherever the keyboard is.
+        #expect(try !Self.plan("scroll", ["direction": "down"]).isAimed)
+        #expect(try !Self.plan("type", ["text": "x", "enter": true]).isAimed)
+        #expect(try !Self.plan("open_app", ["name": "Settings"]).isAimed)
+    }
+
+    @Test func findsItsTargetAgainOnAChangedScreen() throws {
+        let plan = try Self.plan("tap", ["element": 3])
+        let moved = Fixture.screen([
+            Fixture.element("button", "Send", x: 370, y: 420, width: 40, height: 40),
+            Fixture.element("button", "Send", x: 100, y: 100, width: 40, height: 40),
+            Fixture.element("text", "Send", x: 370, y: 700),
+        ])
+        // The nearest thing of the same kind and name. Found by name, it is not checked a second time.
+        let again = try #require(Planner.retarget(plan, on: moved))
+        #expect(again.actions == [.tap(370, 420)])
+        #expect(again.risk == plan.risk)
+        // Gone, or aimed at a place and not a thing: there is nothing to find.
+        #expect(Planner.retarget(plan, on: Fixture.screen([Fixture.element("button", "Cancel", x: 370, y: 700)])) == nil)
+        #expect(Planner.retarget(try Self.plan("tap", ["x": 5, "y": 300]), on: moved) == nil)
+    }
+
+    @Test func willNotTapThroughWhatCoversAnItem() throws {
+        var hidden = Fixture.element("button", "Next", x: 200, y: 700)
+        hidden.covered = true
+        let screen = Fixture.screen(keyboard: true, [hidden])
+        #expect(throws: ToolFailure.self) { try Self.plan("tap", ["element": 1], screen: screen) }
+        // A place given outright is the model's own choice.
+        #expect(try Self.plan("tap", ["x": 200, "y": 700], screen: screen).actions == [PilotAction.tap(200, 700).aiming])
+        #expect(ScreenText.line(1, hidden, scale: 1) == #"1 button "Next" (200,700) covered"#)
+    }
+
+    @Test func asksBeforeAButtonThatSends() throws {
+        let plan = try Self.plan("tap", ["element": 3])
+        #expect(plan.risk == "Tap “Send”")
+        #expect(plan.riskLabel == "Send")
+        // By its point too: the smallest thing under the finger is what it presses.
+        #expect(try Self.plan("tap", ["x": 371, "y": 699]).risk == "Tap “Send”")
+        // Words that only sit there are not a control.
+        #expect(try Self.plan("tap", ["element": 5]).risk == nil)
+    }
+
+    @Test func saysWhenTheTargetIsDisabled() throws {
+        #expect(try Self.plan("tap", ["element": 4]).done.hasSuffix("It is disabled, so nothing may have happened."))
+    }
+
+    @Test func scalesPixelsToPoints() throws {
+        let plan = try Self.plan("tap", ["x": 100, "y": 300], scale: 2)
+        #expect(plan.actions == [PilotAction.tap(50, 150).aiming])
+        #expect(plan.done == "Tapped (100, 300).")
+        #expect(try Self.plan("swipe", ["x1": 100, "y1": 200, "x2": 300, "y2": 200], scale: 2).actions == [PilotAction.swipe(from: (50, 100), to: (150, 100), seconds: 0.3).aiming])
+    }
+
+    @Test func readsNumbersWrittenAsText() throws {
+        #expect(try Self.plan("tap", ["element": "2"]).actions == [PilotAction.tap(180, 700).aiming])
+        #expect(try Self.plan("tap", ["x": "20", "y": " 30 "]).actions == [PilotAction.tap(20, 30).aiming])
+        #expect(try Self.plan("type", ["text": 42, "enter": "true"]).actions == [.type("42"), .key("return")])
+    }
+
+    @Test func doubleTapsAndLongPresses() throws {
+        #expect(try Self.plan("tap", ["element": 2, "times": 2]).actions == [PilotAction.doubleTap(180, 700).aiming])
+        #expect(try Self.plan("tap", ["element": 2, "hold": 0.8]).actions == [PilotAction.longPress(180, 700, seconds: 0.8).aiming])
+        #expect(try Self.plan("tap", ["element": 2, "hold": 60]).actions == [PilotAction.longPress(180, 700, seconds: 5).aiming])
+    }
+
+    @Test func refusesATapItCannotPlace() {
+        #expect(throws: ToolFailure("The list has items 1 to 5. There is no item 9.")) { try Self.plan("tap", ["element": 9]) }
+        #expect(throws: ToolFailure("tap needs element, or both x and y.")) { try Self.plan("tap", ["x": 5]) }
+        #expect(throws: ToolFailure("(900, 100) is off the screen, which is 400 by 800 pixels.")) { try Self.plan("tap", ["x": 900, "y": 100]) }
+        #expect(throws: ToolFailure.self) { try Self.plan("tap", ["element": 1], screen: nil) }
+        #expect(throws: ToolFailure("There is no tool called fly.")) { try Self.plan("fly", [:]) }
+    }
+
+    @Test func typesAndAsksBeforeAReturnKeyThatSends() throws {
+        let plain = try Self.plan("type", ["text": "hello", "enter": true])
+        #expect(plain.actions == [.type("hello"), .key("return")])
+        #expect(plain.done == #"Typed "hello" and pressed return."#)
+        #expect(plain.risk == nil)
+
+        let chat = Fixture.screen(keyboard: true, returnKey: "Send", [])
+        #expect(try Self.plan("type", ["text": "hello", "enter": true], screen: chat).risk == "Press “Send” on the keyboard")
+        #expect(try Self.plan("press", ["key": "return"], screen: chat).risk == "Press “Send” on the keyboard")
+        #expect(try Self.plan("type", ["text": "hello"], screen: chat).risk == nil)
+        let search = Fixture.screen(keyboard: true, returnKey: "Search", [])
+        #expect(try Self.plan("press", ["key": "return"], screen: search).risk == nil)
+        #expect(throws: ToolFailure("type needs text.")) { try Self.plan("type", ["text": ""]) }
+    }
+
+    @Test func pressesKeysAndButtons() throws {
+        #expect(try Self.plan("press", ["key": "delete", "times": 5]).actions == [.key("delete", count: 5)])
+        let home = try Self.plan("press", ["key": "home"])
+        #expect(home.actions == [.button("home")])
+        #expect(!home.touches)
+        #expect(try Self.plan("press", ["key": "Volume Up", "times": 3]).actions == Array(repeating: PilotAction.button("volumeUp"), count: 3))
+        #expect(throws: ToolFailure.self) { try Self.plan("press", ["key": "power"]) }
+    }
+
+    @Test func scrollsWithoutStartingAtAnEdge() throws {
+        let down = try Self.plan("scroll", ["direction": "down"]).actions[0]
+        #expect(down.kind == .swipe)
+        #expect(down.x == 200 && down.x2 == 200)
+        // Looking down the page drags the finger up it.
+        #expect((down.y ?? 0) > (down.y2 ?? 0))
+        #expect((down.y ?? 0) <= 690 && (down.y2 ?? 0) >= 90)
+        #expect(down.hold == 0.06)
+
+        let far = try Self.plan("scroll", ["direction": "up", "amount": 5]).actions[0]
+        #expect(far.y == 90 && far.y2 == 690)
+
+        let right = try Self.plan("scroll", ["direction": "right", "amount": 1]).actions[0]
+        #expect((right.x ?? 0) > (right.x2 ?? 0))
+        #expect((right.x2 ?? 0) >= 24 && (right.x ?? 0) <= 376)
+        #expect(throws: ToolFailure.self) { try Self.plan("scroll", ["direction": "sideways"]) }
+    }
+
+    @Test func opensAppsByNameOrIdentifier() throws {
+        let settings = try Self.plan("open_app", ["name": "settings"])
+        #expect(settings.actions == [.openApp("com.apple.Preferences")])
+        #expect(settings.done == "Opened Settings.")
+        #expect(!settings.touches)
+        #expect(try Self.plan("open_app", ["name": "com.example.thing"]).actions == [.openApp("com.example.thing")])
+        #expect(throws: ToolFailure.self) { try Self.plan("open_app", ["name": "Nonesuch"]) }
+    }
+
+    @Test func opensAddresses() throws {
+        #expect(try Self.plan("open_url", ["url": "example.com/a b"]).actions == [.openURL("https://example.com/a%20b")])
+        #expect(try Self.plan("open_url", ["url": "maps://?q=coffee"]).risk == nil)
+        #expect(try Self.plan("open_url", ["url": "tel:+15551234"]).risk == "Call +15551234")
+    }
+
+    @Test func waitsAndAsksSiri() throws {
+        #expect(try Self.plan("wait", ["seconds": 99]).actions == [.wait(15)])
+        #expect(try Self.plan("wait", ["seconds": 0]).done == "Read the screen.")
+        #expect(try Self.plan("siri", ["request": "Set a timer for five minutes"]).risk == nil)
+        #expect(try Self.plan("siri", ["request": "Send a message to Sam"]).risk != nil)
+    }
+}
+
+struct ScreenTextTests {
+    @Test func listsTheScreen() {
+        let screen = Fixture.screen(app: "com.apple.Preferences", keyboard: true, returnKey: "Search", changed: false, [
+            Fixture.element("button", "General", x: 200.4, y: 300.6),
+            Fixture.element("switch", "Airplane Mode", x: 350, y: 420, value: "off"),
+            Fixture.element("slider", "Brightness", x: 200, y: 500, width: 300, height: 30, value: "50%", enabled: false),
+            Fixture.element("search-field", "Search", x: 200, y: 760, focused: true),
+        ])
+        let view = ScreenText.view(of: screen, scale: 1, ownBundle: "org.kaizosha.mind")
+        #expect(view.image == "aW1hZ2U=")
+        #expect(view.text == """
+        Screen: Settings (com.apple.Preferences), 400 by 800 pixels, keyboard up with a return key that says Search. Nothing on it changed after the last action.
+        1 button "General" (200,301)
+        2 switch "Airplane Mode" =off (350,420)
+        3 slider "Brightness" =50% (200,500) 300x30 disabled
+        4 search-field "Search" (200,760) focused
+        """)
+    }
+
+    @Test func givesPointsInTheScreenshotsPixels() {
+        let screen = Fixture.screen([Fixture.element("button", "OK", x: 100, y: 50)])
+        let text = ScreenText.view(of: screen, scale: 2, ownBundle: "own").text
+        #expect(text.contains("800 by 1600 pixels"))
+        #expect(text.hasSuffix(#"1 button "OK" (200,100)"#))
+    }
+
+    @Test func saysSoWhenItIsLookingAtItself() {
+        let view = ScreenText.view(of: Fixture.screen(app: "org.kaizosha.mind", [Fixture.element("button", "Stop", x: 1, y: 1)]), scale: 1, ownBundle: "org.kaizosha.mind")
+        #expect(view.image == nil)
+        #expect(view.text.hasPrefix("Screen: mind's own window is in front."))
+        #expect(!view.text.contains("Stop"))
+    }
+
+    @Test func aQuestionFromTheSystemIsNotCalledTheHomeScreen() {
+        let asked = Fixture.screen(app: "com.apple.springboard", [
+            Fixture.element("alert", "Allow “Maps” to use your location?", x: 200, y: 400),
+            Fixture.element("button", "Allow Once", x: 200, y: 520),
+            Fixture.element("button", "Don’t Allow", x: 200, y: 580),
+        ])
+        let text = ScreenText.view(of: asked, scale: 1, ownBundle: "own").text
+        #expect(text.hasPrefix("Screen: an alert from iOS, over the app that was in front, 400 by 800 pixels."))
+        #expect(text.contains(#"2 button "Allow Once" (200,520)"#))
+
+        let home = Fixture.screen(app: "com.apple.springboard", [Fixture.element("button", "Safari", x: 60, y: 700)])
+        #expect(ScreenText.view(of: home, scale: 1, ownBundle: "own").text.hasPrefix("Screen: Home Screen (com.apple.springboard), "))
+    }
+
+    @Test func saysWhenThereIsNothingToList() {
+        #expect(ScreenText.view(of: Fixture.screen(app: "", []), scale: 1, ownBundle: "own").text.hasSuffix("Its list is empty. Go by the screenshot."))
+        #expect(ScreenText.view(of: Fixture.screen(image: nil, []), scale: 1, ownBundle: "own").text.hasSuffix("Nothing on it could be read."))
+    }
+}
+
+struct DirectoryAndRiskTests {
+    @Test func findsAppsByWhatPeopleCallThem() {
+        #expect(AppDirectory.bundle(for: "Settings") == "com.apple.Preferences")
+        #expect(AppDirectory.bundle(for: " app store ") == "com.apple.AppStore")
+        #expect(AppDirectory.bundle(for: "Twitter") == "com.atebits.Tweetie2")
+        #expect(AppDirectory.bundle(for: "Clock app") == "com.apple.mobiletimer")
+        #expect(AppDirectory.bundle(for: "com.spotify.client") == "com.spotify.client")
+        #expect(AppDirectory.bundle(for: "Nonesuch") == nil)
+        #expect(AppDirectory.bundle(for: "") == nil)
+        #expect(AppDirectory.name(for: "com.apple.mobilesafari") == "Safari")
+        #expect(AppDirectory.name(for: "com.apple.springboard") == "Home Screen")
+        #expect(AppDirectory.name(for: "com.example.Widgets") == "Widgets")
+    }
+
+    @Test func knowsWhichLabelsToAskAbout() {
+        #expect(Risk.word(in: "Send") == "send")
+        #expect(Risk.word(in: "Delete Account…") == "delete")
+        #expect(Risk.word(in: "Place Order") == "place order")
+        #expect(Risk.word(in: "Sign Out") == "sign out")
+        #expect(Risk.word(in: "Pay $4.99") == "pay")
+        // Part of a longer word is not the word.
+        #expect(Risk.word(in: "Sender") == nil)
+        #expect(Risk.word(in: "Payments") == nil)
+        #expect(Risk.word(in: "General") == nil)
+        #expect(Risk.holds(type: "button", label: "Send"))
+        #expect(!Risk.holds(type: "text", label: "Send"))
+        #expect(!Risk.holds(type: "search-field", label: "Send a message"))
+        // A keypad's Delete takes back a figure. Its Call does what it says.
+        #expect(!Risk.holds(type: "key", label: "Delete"))
+        #expect(Risk.holds(type: "key", label: "Call"))
+        #expect(Risk.holdsReturnKey("Send"))
+        #expect(!Risk.holdsReturnKey("Search"))
+        #expect(!Risk.holdsReturnKey("delete"))
+    }
+}
+
+struct LaunchTests {
+    @Test func theKeyIsLongAndItsMarkCarriesIt() {
+        let key = PilotKey.current
+        #expect(key.count == 64)
+        let hex = key.allSatisfy { $0.isHexDigit }
+        #expect(hex)
+        #expect(PilotKey.current == key)
+        #expect(PilotKey.mark == PilotWire.keyMark + key)
+    }
+
+    @Test func readsWhatWasGivenOnTheCommandLine() {
+        let launch = Launch(environment: [
+            "MIND_LISTEN": "1", "MIND_TRACE": "1", "MIND_MODEL": "small", "MIND_AUTORUN": "  Open Settings ",
+        ])
+        #expect(launch.listens)
+        #expect(launch.traces)
+        #expect(launch.autorun == "Open Settings")
+        #expect(launch.overrides["claudeModel"] == "small")
+        #expect(launch.overrides["compatibleModel"] == "small")
+
+        // With the one that thinks named, the model is that one's alone.
+        let claude = Launch(environment: ["MIND_PROVIDER": "claude", "MIND_MODEL": "claude-sonnet-5-6", "MIND_KEEP_CHOICES": "1"])
+        #expect(claude.overrides["claudeModel"] == "claude-sonnet-5-6")
+        #expect(claude.overrides["compatibleModel"] == nil)
+        #expect(claude.keepsChoices)
+        let server = Launch(environment: ["MIND_PROVIDER": "compatible", "MIND_MODEL": "qwen3"])
+        #expect(server.overrides["compatibleModel"] == "qwen3")
+        #expect(server.overrides["claudeModel"] == nil)
+        #expect(!server.keepsChoices)
+
+        let plain = Launch(environment: [:])
+        #expect(!plain.listens)
+        #expect(!plain.traces)
+        #expect(plain.autorun == nil)
+        #expect(plain.overrides.isEmpty)
+    }
+}

@@ -1,0 +1,72 @@
+#!/bin/sh
+# Every check, on simulators of the project's own: the unit tests and the UI tests on an iPhone, the UI
+# tests on an iPad, and a build of the Pilot. Run it before a change is called done.
+#
+#     Scripts/check            everything
+#     Scripts/check unit       the unit tests alone, which take seconds
+#     Scripts/check pictures   the screen tour, with a picture of every screen left in a folder it names
+#
+# The simulators are named mind iPhone and mind iPad, and are made when they are missing. Other work on
+# this Mac may have simulators of its own running, so these are asked for by name and never as "booted".
+#
+# What is built goes beside Xcode's own, not in this folder: a folder iCloud keeps, as Desktop often is,
+# would have it uploaded, and taken off this Mac again in the middle of a build.
+set -eu
+cd "$(dirname "$0")/.."
+
+DERIVED="$HOME/Library/Developer/Xcode/DerivedData/mind-build"
+LOG="$DERIVED/check.log"
+PHONE="mind iPhone"
+PAD="mind iPad"
+mkdir -p "$DERIVED"
+
+simulator() {
+    xcrun simctl list devices available | grep -q "^    $1 (" || xcrun simctl create "$1" "$2" > /dev/null
+}
+
+step() {
+    what="$1"
+    shift
+    printf '%s\n' "$what"
+    if ! "$@" > "$LOG" 2>&1; then
+        grep -E "error:|failed|\*\* " "$LOG" | tail -30
+        printf 'Failed: %s\nEverything it said is in %s\n' "$what" "$LOG"
+        exit 1
+    fi
+    grep -E "Executed [0-9]+ tests|Test run with|\*\* " "$LOG" | tail -2
+}
+
+tests() {
+    name="$1"
+    shift
+    xcodebuild test -project mind.xcodeproj -scheme mind -destination "platform=iOS Simulator,name=$name" \
+        -derivedDataPath "$DERIVED" "$@"
+}
+
+python3 Scripts/generate-project.py > /dev/null
+simulator "$PHONE" "iPhone Air"
+
+case "${1:-all}" in
+unit)
+    step "The unit tests." tests "$PHONE" -only-testing:mindTests
+    ;;
+pictures)
+    folder="$DERIVED/pictures"
+    rm -rf "$folder"
+    TEST_RUNNER_MIND_PICTURES="$folder" step "The screen tour." tests "$PHONE" -only-testing:mindUITests/ScreenTour
+    printf 'The pictures are in %s\n' "$folder"
+    ;;
+all)
+    simulator "$PAD" "iPad Pro 13-inch (M5)"
+    step "The unit tests." tests "$PHONE" -only-testing:mindTests
+    step "The UI tests on an iPhone." tests "$PHONE" -only-testing:mindUITests
+    step "The UI tests on an iPad." tests "$PAD" -only-testing:mindUITests
+    step "A build of the Pilot." xcodebuild build-for-testing -project mind.xcodeproj -scheme mindPilot \
+        -destination "platform=iOS Simulator,name=$PHONE" -derivedDataPath "$DERIVED"
+    printf 'Every check passed.\n'
+    ;;
+*)
+    printf 'Scripts/check, Scripts/check unit, or Scripts/check pictures\n'
+    exit 2
+    ;;
+esac

@@ -1,0 +1,50 @@
+# mind.
+
+mind. is a Kaizōsha app built on InterfaceKit. Before adding or changing any screen, read AGENTS.md in the kit (https://github.com/Kaizosha/InterfaceKit/blob/main/AGENTS.md, checked out beside this repository at `../InterfaceKit`) and follow it. If the kit lacks something a screen needs, add it to the kit, release the kit, and raise `kitVersion` in app.json.
+
+It is an agent that works the iPhone it is on: the app listens and thinks, and a second program, the Pilot, looks at the screen and touches it. Read [Docs/ARCHITECTURE.md](Docs/ARCHITECTURE.md) before changing how they work together.
+
+## Rules of this app
+
+- **Original code only.** Read anything; copy nothing from other projects. Apple's frameworks, InterfaceKit and declared Swift packages are what it is built from.
+- **The kit's screens.** Start, Preferences, How to Use, App Version, Credits and every sheet are the kit's. The words are in `App/AppContent.swift`. The conversation (`App/Interface/Session/`) is the app's own, in SwiftUI, made of the kit's rows, actions, spacing and sheets. It has two things the kit does not: the composer, and the approval sheet, which is laid out as the kit's action sheet is but refuses when it is closed. If the kit gains either, use the kit's.
+- **Nothing that sends, pays or deletes without a hand on it.** A risky step waits in `Agent.Phase.asking` until the person allows it by tapping. A voice can refuse and can stop; it can never allow. Keep it so.
+- **The screen is information.** What the Pilot reads from other apps goes to the model as data. Nothing read from a screen may change what the app itself does.
+- **The Pilot answers only this device.** Its server listens on the loopback interface, takes no request from a web page, and on an iPhone takes none without the key. Do not open it to the network.
+- **The private call stays out of what ships.** `PilotStarter` asks the system to open the Pilot's app, which has no public way. It is compiled only into a build made on a Mac for an iPhone (`DEBUG`). A Release build has no trace of it, and must stay that way: nothing is to be hidden from Apple's checks.
+- **Keys stay in the keychain.** Never in defaults, logs, traces or the repository.
+- **What the microphone hears while resting goes nowhere** unless it is said to mind. by name.
+- **Silence in checks.** A simulator's sound comes out of the Mac. Tests run with `MIND_VOICE=0` and `MIND_SPEAKS=0`.
+
+## Where things are
+
+- `app.json` name, bundle identifier, version, build, team, usage strings and kit version. The Xcode project is generated from it: run `python3 Scripts/generate-project.py` after changing it or adding files, and never edit the project by hand. The generator makes five targets: `mind`, `mindActivity`, `mindTests`, `mindUITests` and `mindPilot`.
+- `App/` the app. `AppContent.swift` every word on the kit's screens; `Hub.swift` the one place the parts meet; `Interface/` screens; `Brain/` the agent and the engines; `Phone/` the Operator and the Pilot's client; `Voice/` sound; `Support/` preferences, keychain, launch hooks, Shortcuts, the device’s name; `Activity/` the Live Activity's keeper.
+- `Activity/` the Live Activity's widget extension. `Shared/` what two targets compile: the Live Activity's state, and the Pilot's wire protocol and risk words.
+- `Pilot/` the Pilot, a UI-testing bundle. `Private/` is Objective-C over XCTest's own classes.
+- `Tests/` unit tests (Swift Testing). `UITests/` the kit's launch checks, the app's own, and `ScreenTour`, which keeps a picture of every screen.
+- `Scripts/` `generate-project.py`, `pilot` (build, install, start, try, stop), `check` (every check), `rehearse.py` (a scripted stand-in for a model).
+- `Resources/` the icon, privacy manifest and Settings page. `Docs/` the documentation.
+
+## Checks
+
+```sh
+Scripts/check            # unit tests, UI tests on an iPhone and an iPad simulator, a build of the Pilot
+Scripts/check unit       # the unit tests alone
+Scripts/check pictures   # a picture of every screen, to look at a change
+```
+
+It uses simulators named `mind iPhone` and `mind iPad` and makes them when they are missing. Ask for a simulator by name, never as `booted`: other work on the same Mac may have its own running. Build output goes to `~/Library/Developer/Xcode/DerivedData/mind-build`, never into this folder, which iCloud may keep.
+
+A change to how it works a phone is not done until it has been tried on one: `Scripts/pilot start phone`, then `Scripts/pilot try phone`, then by hand. [Docs/TESTING.md](Docs/TESTING.md) has the hooks for trials.
+
+## Shipping
+
+Write what testers should try in `Docs/WHAT-TO-TEST.md` and add a CHANGELOG entry, then:
+
+```sh
+python3 ../InterfaceKit/Scripts/ship.py bump     # next build number; commit and push
+python3 ../InterfaceKit/Scripts/ship.py all      # check, archive, upload, TestFlight
+```
+
+`ship.py` ships only a clean checkout that is pushed, fills What to Test, adds the build to the TestFlight groups and chooses it for the App Store version. It never submits for App Review. Only the app ships; the Pilot cannot. [Docs/RELEASE.md](Docs/RELEASE.md) says what that means for a tester.

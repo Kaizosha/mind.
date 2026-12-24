@@ -1,0 +1,797 @@
+import AVFoundation
+import Observation
+import Speech
+import UIKit
+
+/// Holds the parts of the app together: the choices, the agent, its voice, and its link to the Pilot.
+@MainActor
+@Observable
+final class Hub {
+    let preferences: Preferences
+    let agent: Agent
+    let listener: Listener
+    let launch: Launch
+
+    /// What the Pilot said about itself when last asked. Nil when it did not answer.
+    private(set) var pilot: PilotStatus?
+    /// Whether the Pilot has been asked at all yet.
+    private(set) var pilotChecked = false
+    /// Whether the Pilot is being started right now.
+    private(set) var startingPilot = false
+    /// Why the Pilot did not start, the last time mind tried.
+    private(set) var pilotTrouble: String?
+    /// What is being typed.
+    var draft = ""
+    /// Set by the interface: brings the conversation onto the screen, when something asked for elsewhere begins.
+    @ObservationIgnored var showSession: () -> Void = {}
+    @ObservationIgnored private var watching: Task<Void, Never>?
+    /// The Live Activity: what it is doing, on the Lock Screen and in the Dynamic Island.
+    @ObservationIgnored private let activity = ActivityKeeper()
+    /// When the piece of work in hand began.
+    @ObservationIgnored private var workBegan: Date?
+
+    @ObservationIgnored private let speaker = Speaker()
+    /// The keeper of the sound: the microphone, the voice and the silence that keeps the app running.
+    @ObservationIgnored private let air: Air
+    /// A voice that is not mind's, for saying things out of the speaker in a trial run.
+    @ObservationIgnored private let roomVoice = AVSpeechSynthesizer()
+    @ObservationIgnored private let brake = VolumeBrake()
+    /// Whether the sound is being held for work that the agent has said began.
+    @ObservationIgnored private var holdsForWork = false
+    @ObservationIgnored private var lostAt: Date?
+    /// Counts the things said aloud, so that only the end of the latest one lets the microphone count again.
+    @ObservationIgnored private var sayings = 0
+    /// Set when the work was stopped by words that were still being said.
+    @ObservationIgnored private var haltedBySaying = false
+    @ObservationIgnored private var warmedAt = Date.distantPast
+    /// What the voice did in a trial run, in order, for reading on a Mac afterwards.
+    @ObservationIgnored private var voiceLines: [String] = []
+    @ObservationIgnored private let launchedAt = Date()
+    @ObservationIgnored private let client = PilotClient()
+    @ObservationIgnored private var shape: String
+    @ObservationIgnored private var isOnScreen = true
+    /// Whether the app has left the screen since it was last in front. Only coming back from there counts
+    /// as the person returning: a launch, or Control Centre pulled over the app, also makes it active.
+    @ObservationIgnored private var wasAway = false
+    @ObservationIgnored private var ranAtLaunch = false
+    /// Set while the Pilot's own app is in front for the moment it takes to start. Coming back from that is
+    /// not the person coming back.
+    @ObservationIgnored private var expectsReturn = false
+    /// What was heard and said aloud in the last piece of work, for the record of a trial run.
+    @ObservationIgnored private var voiceNotes: [String: JSON] = [:]
+    @ObservationIgnored private var listenedAt: Date?
+
+    init(launch: Launch = .current) {
+        self.launch = launch
+        let preferences = Preferences(overrides: launch.overrides, keeping: launch.keepsChoices)
+        self.preferences = preferences
+        let air = Air()
+        self.air = air
+        listener = Listener(air: air)
+        shape = preferences.conversationShape
+        #if targetEnvironment(simulator)
+        let siri = false
+        #else
+        let siri = true
+        #endif
+        agent = Agent(hands: Operator(pilot: client)) {
+            Agent.Setup(
+                engine: try preferences.engine(),
+                hands: Operator.Options(
+                    pictures: preferences.pictures,
+                    scale: preferences.sharpPictures ? 2 : 1,
+                    confirms: preferences.confirms
+                ),
+                maxSteps: preferences.stepLimit,
+                siri: siri,
+                device: UIDevice.current.userInterfaceIdiom == .pad ? "an iPad" : "an iPhone",
+                system: "iOS " + UIDevice.current.systemVersion
+            )
+        }
+        air.forcedEcho = launch.echo.flatMap(Air.Echo.init(rawValue:))
+        air.note = { [weak self] line in
+            self?.voiceLog(line)
+        }
+        agent.began = { [weak self] in
+            guard let self else { return }
+            self.workBegan = Date()
+            self.speaker.hush()
+            if !self.holdsForWork {
+                self.holdsForWork = true
+                self.air.need(.work)
+            }
+            // Work that is under way can be stopped by voice, so a resting microphone listens to everything again.
+            self.listener.stir()
+            if self.preferences.volumeStops {
+                self.brake.arm()
+            }
+        }
+        agent.ended = { [weak self] ending in
+            self?.finished(ending)
+        }
+        agent.revive = { [weak self] in
+            await self?.startPilot() ?? false
+        }
+        listener.willListen = { [weak self] in
+            self?.speaker.hush()
+            self?.voiceLog("the microphone is being opened")
+        }
+        listener.didListen = { [weak self] why in
+            guard let self else { return }
+            self.lostAt = nil
+            self.voiceLog("the microphone is closed: " + why + (self.listener.problem.map { ". " + $0 } ?? ""))
+        }
+        listener.note = { [weak self] line in
+            guard let self else { return }
+            self.voiceLog(line + (line.hasPrefix("listening") || line.hasPrefix("resting") ? "; " + Self.battery : ""))
+            if line.hasPrefix("the microphone is lost") {
+                self.microphoneLost()
+            } else if line.hasPrefix("the microphone is back") {
+                self.lostAt = nil
+            }
+        }
+        listener.called = { [weak self] in
+            self?.air.chime(.wake)
+        }
+        listener.rested = { [weak self] in
+            self?.air.chime(.rest)
+        }
+        listener.spokenOver = { [weak self] in
+            // The person has begun to speak. mind stops talking and listens.
+            self?.voiceLog("spoken over, so it stops talking")
+            self?.speaker.hush()
+        }
+        listener.finished = { [weak self] words in
+            self?.heard(words)
+        }
+        listener.hearing = { [weak self] words in
+            self?.hearing(words)
+        }
+        listener.busy = { [weak self] in
+            guard let self else { return false }
+            return self.agent.isWorking || self.speaker.isSpeaking
+        }
+        speaker.reached = { [weak self] characters in
+            self?.listener.speakingReached(characters)
+        }
+        brake.pressed = { [weak self] in
+            self?.braked()
+        }
+        Summons.shared.answer = { [weak self] kind in
+            self?.summoned(kind)
+        }
+        activity.note = { [weak self] line in
+            self?.voiceLog(line)
+        }
+        activity.clearLeftovers()
+        ActivityCommands.stop = { [weak self] in
+            self?.stoppedFromActivity()
+        }
+    }
+
+    // MARK: The Live Activity
+
+    /// What the Lock Screen and the Dynamic Island should show now. Nil when there is nothing to show:
+    /// no work under way and the microphone closed, or the person has turned the Live Activity off.
+    private var activityState: MindActivityAttributes.ContentState? {
+        guard preferences.liveActivity else { return nil }
+        var steps = 0
+        for entry in agent.entries.reversed() {
+            if entry.kind == .person { break }
+            if entry.kind == .step { steps += 1 }
+        }
+        func working(_ phase: MindActivityAttributes.ContentState.Phase, _ line: String = "") -> MindActivityAttributes.ContentState {
+            .init(phase: phase, line: line.clipped(to: 80), since: workBegan, steps: steps)
+        }
+        switch agent.phase {
+        case .asking(let approval):
+            return working(.asking, approval.action)
+        case .paused:
+            return working(.paused)
+        case .acting(let doing):
+            return working(.acting, doing)
+        case .thinking:
+            return working(.thinking)
+        case .idle:
+            guard listener.isListening else { return nil }
+            let phase: MindActivityAttributes.ContentState.Phase = listener.waitingFor != nil ? .waiting : (listener.isResting ? .resting : .listening)
+            return .init(phase: phase, line: "", since: nil, steps: 0)
+        }
+    }
+
+    /// Keeps the Live Activity in step with the work and the microphone, from now on.
+    func followActivity() {
+        withObservationTracking {
+            _ = activityState
+        } onChange: { [weak self] in
+            Task { @MainActor [weak self] in
+                self?.showActivity()
+                self?.followActivity()
+            }
+        }
+    }
+
+    private func showActivity() {
+        activity.show(activityState, inFront: UIApplication.shared.applicationState == .active)
+    }
+
+    /// The person turned the Live Activity on or off.
+    func liveActivityChoiceChanged() {
+        showActivity()
+    }
+
+    /// The button in the Live Activity: it stops the work, and with no work under way it closes the microphone.
+    private func stoppedFromActivity() {
+        voiceLog("stopped from the Live Activity")
+        if agent.isWorking {
+            agent.stop(because: "Stopped from the Lock Screen.")
+        } else {
+            closeMicrophone()
+        }
+    }
+
+    // MARK: What is said aloud
+
+    /// Words are coming in. The ones that mean stop are acted on before the person has finished the breath.
+    private func hearing(_ words: String) {
+        guard !haltedBySaying, Spoken.stopsAtOnce(words, working: agent.isWorking) else { return }
+        haltedBySaying = true
+        agent.stop(because: "Stopped, as you said.")
+    }
+
+    /// Whether the person has allowed listening, without asking them.
+    static var permissions: String {
+        let speech = switch SFSpeechRecognizer.authorizationStatus() {
+        case .authorized: "allowed"
+        case .denied: "refused"
+        case .restricted: "restricted"
+        case .notDetermined: "not asked yet"
+        @unknown default: "unknown"
+        }
+        let microphone = switch AVAudioApplication.shared.recordPermission {
+        case .granted: "allowed"
+        case .denied: "refused"
+        case .undetermined: "not asked yet"
+        @unknown default: "unknown"
+        }
+        return "speech recognition \(speech), microphone \(microphone)"
+    }
+
+    private static let clock: DateFormatter = {
+        let formatter = DateFormatter()
+        formatter.locale = Locale(identifier: "en_US_POSIX")
+        formatter.dateFormat = "HH:mm:ss.SS"
+        return formatter
+    }()
+
+    /// How full the battery is, for seeing what an open microphone costs.
+    private static var battery: String {
+        UIDevice.current.isBatteryMonitoringEnabled = true
+        let level = UIDevice.current.batteryLevel
+        guard level >= 0 else { return "battery not known" }
+        let charging = UIDevice.current.batteryState == .charging || UIDevice.current.batteryState == .full
+        return "battery \(Int((level * 100).rounded()))%" + (charging ? ", charging" : "")
+    }
+
+    /// Keeps a line about the voice, where a Mac can read it afterwards: when the microphone opened, rested,
+    /// was lost and why. The words that were heard and said are kept only in a trial run. Otherwise the
+    /// line says how many there were.
+    private func voiceLog(_ line: String, words: String? = nil) {
+        var entry = Self.clock.string(from: Date()) + String(format: " +%.1f ", Date().timeIntervalSince(launchedAt)) + line
+        if let words {
+            entry += launch.traces ? ": " + words : " (\(words.split(separator: " ").count) words)"
+        }
+        voiceLines.append(entry)
+        if voiceLines.count > 600 {
+            voiceLines.removeFirst(voiceLines.count - 600)
+        }
+        guard !launch.isTesting, let folder = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask).first else { return }
+        let record = JSON.array(voiceLines.map { .string($0) })
+        try? record.data.write(to: folder.appendingPathComponent("voice.json"), options: .atomic)
+    }
+
+    /// Something else has the microphone. If it is not back soon and mind is not on the screen, the
+    /// person is told: they may be talking to a microphone that is not hearing them.
+    private func microphoneLost() {
+        let since = Date()
+        lostAt = since
+        Task { [weak self] in
+            try? await Task.sleep(for: .seconds(40))
+            guard let self, self.lostAt == since, self.listener.isListening, !self.isOnScreen, self.preferences.notifies else { return }
+            Notifier.post(title: "mind. is not hearing you", body: "Something else has the microphone, and it is taken back when it is free. Open the app to try now.")
+        }
+    }
+
+    /// Something was said, and the person has paused after it.
+    private func heard(_ words: String) {
+        voiceLog("heard", words: words)
+        voiceNotes = ["heard": .string(words)]
+        if let listenedAt {
+            voiceNotes["listenedFor"] = JSON(Date().timeIntervalSince(listenedAt))
+        }
+        var asking = false
+        if case .asking = agent.phase {
+            asking = true
+        }
+        let halted = haltedBySaying
+        haltedBySaying = false
+        switch Spoken.meaning(of: words, asking: asking) {
+        case .halt:
+            let had = agent.isWorking || halted
+            speaker.hush()
+            agent.stop(because: "Stopped, as you said.")
+            if had {
+                say("Stopped.")
+            }
+        case .sleep:
+            // Enough for now. The microphone stays open where it can, and waits for its name.
+            speaker.hush()
+            listener.rest()
+        case .close:
+            speaker.hush()
+            listener.cancel(because: "told to stop listening")
+        case .request(let text):
+            adoptChoices()
+            agent.send(text)
+        }
+    }
+
+    /// Says something aloud, when answers are read aloud. While the microphone is kept open it is held
+    /// meanwhile, so that mind does not take its own voice for the person's.
+    private func say(_ text: String, then: @escaping @MainActor () -> Void = {}) {
+        guard preferences.speaksAnswers else {
+            then()
+            return
+        }
+        sayings += 1
+        let mine = sayings
+        let text = text.trimmed
+        let live = listener.isListening
+        // Whether the person can be heard while mind talks, because its own voice is kept out of the
+        // microphone. Then they can speak over it, and it stops to listen.
+        let together = live && air.echo != .none
+        if live {
+            if together {
+                listener.speaking(text)
+            } else {
+                listener.hold()
+            }
+        }
+        voiceLog("saying" + (live ? (together ? ", still hearing" : ", microphone held") : ""), words: text.clipped(to: 120))
+        air.need(.speech)
+        speaker.say(text) { [weak self] in
+            Task { @MainActor [weak self] in
+                guard let self else {
+                    then()
+                    return
+                }
+                self.air.release(.speech)
+                if live, self.sayings == mine {
+                    if together {
+                        self.listener.spoke()
+                    } else {
+                        // A moment for the sound to die away in the room before the microphone counts again.
+                        try? await Task.sleep(for: .milliseconds(250))
+                        if self.sayings == mine {
+                            self.listener.resume()
+                        }
+                    }
+                }
+                then()
+            }
+        }
+    }
+
+    /// A volume button was pressed while mind was at work.
+    private func braked() {
+        guard preferences.volumeStops, agent.isWorking else { return }
+        // Not when it was mind itself at the buttons, for a task that asked for the volume to be changed.
+        if agent.entries.suffix(3).contains(where: { $0.kind == .step && $0.text.hasPrefix("Volume") }) {
+            return
+        }
+        agent.stop(because: "Stopped, because a volume button was pressed.")
+        say("Stopped.")
+    }
+
+    /// A shortcut asked for mind: from the Action Button, Siri or the Shortcuts app.
+    private func summoned(_ kind: Summons.Kind) {
+        Task {
+            // The shortcut can arrive a moment before the app is all the way in front.
+            let front = Date().addingTimeInterval(3)
+            while UIApplication.shared.applicationState != .active, Date() < front {
+                try? await Task.sleep(for: .milliseconds(50))
+            }
+            showSession()
+            switch kind {
+            case .listen:
+                openMicrophone()
+            case .ask(let task):
+                ask(task)
+            }
+        }
+    }
+
+    /// Gets the model ready while the person is still drawing breath: the connection it will be asked
+    /// over is opened, or the model on the phone is brought into memory.
+    func warm() {
+        guard !agent.isWorking, Date().timeIntervalSince(warmedAt) > 30, let engine = try? preferences.engine() else { return }
+        warmedAt = Date()
+        Task.detached(priority: .userInitiated) {
+            await engine.warm()
+        }
+    }
+
+    // MARK: What the person does
+
+    func submit() {
+        let text = draft.trimmed
+        guard !text.isEmpty else { return }
+        draft = ""
+        ask(text)
+    }
+
+    func ask(_ text: String) {
+        adoptChoices()
+        speaker.hush()
+        voiceNotes = [:]
+        agent.send(text)
+    }
+
+    /// A tap on the microphone: opens it, wakes it when it is resting, and closes it when it is awake.
+    func toggleListening() {
+        if listener.isListening {
+            if listener.isResting {
+                listener.stir()
+                air.chime(.wake)
+                return
+            }
+            closeMicrophone()
+        } else {
+            guard launch.voice else { return }
+            adoptChoices()
+            listenedAt = Date()
+            haltedBySaying = false
+            listener.keeps = preferences.keepsListening
+            // In a session a short pause is enough: what is cut off can simply be added. A single request
+            // has no second chance, so it is given longer.
+            listener.pause = preferences.keepsListening ? 0.6 : 1.0
+            listener.attention.afterQuiet = preferences.afterQuiet
+            listener.attention.linger = launch.linger ?? 30
+            listener.gates = launch.gates
+            listener.deaf = launch.deaf
+            air.chimes = preferences.voiceSounds
+            warm()
+            voiceLog("asked to listen, " + (preferences.keepsListening ? "kept open" : "for one request") + "; " + Self.permissions)
+            Task {
+                await listener.start()
+                if listener.isListening {
+                    rehearse()
+                } else {
+                    voiceLog("did not start: " + (listener.problem ?? "no reason given"))
+                }
+            }
+        }
+    }
+
+    /// Opens the microphone, or wakes it when it is open and resting. It never closes it.
+    func openMicrophone() {
+        if !listener.isListening {
+            toggleListening()
+        } else if listener.isResting {
+            // Open already. Being called for wakes it.
+            listener.stir()
+            air.chime(.wake)
+        }
+    }
+
+    func closeMicrophone() {
+        guard listener.isListening else { return }
+        speaker.hush()
+        listener.stop()
+    }
+
+    /// Lets an open microphone rest now: it stays open and waits for its name.
+    func restMicrophone() {
+        listener.rest()
+    }
+
+    /// In a trial run, says what the command line asked to be said: into the microphone's sound without a
+    /// sound being made, or out of the iPhone's speaker in a voice that is not mind's.
+    private func rehearse() {
+        let opened = Date()
+        for line in launch.hears {
+            Task { [weak self] in
+                guard let self else { return }
+                // The sound has a rate once some of it has arrived.
+                var waited = 0
+                while self.listener.sampleRate == 0, waited < 30 {
+                    try? await Task.sleep(for: .milliseconds(100))
+                    waited += 1
+                }
+                // Made ahead of its time, so that it is said when it was asked to be.
+                let samples = await Rehearsal.voice(line.words, rate: self.listener.sampleRate)
+                let left = line.after - Date().timeIntervalSince(opened)
+                if left > 0 {
+                    try? await Task.sleep(for: .seconds(left))
+                }
+                guard self.listener.isListening else { return }
+                self.voiceLog(String(format: "trial: %.1f s of speech put into the microphone's sound", Double(samples.count) / max(self.listener.sampleRate, 1)), words: line.words)
+                self.listener.inject(samples)
+            }
+        }
+        for line in launch.plays {
+            Task { [weak self] in
+                try? await Task.sleep(for: .seconds(line.after))
+                guard let self, self.listener.isListening else { return }
+                self.voiceLog("trial: said out of the speaker", words: line.words)
+                let utterance = AVSpeechUtterance(string: line.words)
+                utterance.voice = AVSpeechSynthesisVoice(language: "en-US")
+                self.roomVoice.speak(utterance)
+            }
+        }
+    }
+
+    func startOver() {
+        speaker.hush()
+        listener.cancel()
+        agent.startOver()
+    }
+
+    /// The choices may have changed in Settings. If they change what the model is told, the next request
+    /// begins a new conversation.
+    func adoptChoices() {
+        guard !agent.isWorking, preferences.conversationShape != shape else { return }
+        shape = preferences.conversationShape
+        agent.settingsChanged()
+    }
+
+    // MARK: The app coming and going
+
+    /// The app is in front.
+    func cameToFront() {
+        isOnScreen = true
+        // A Live Activity can start only now, with the app in front.
+        showActivity()
+        if wasAway {
+            wasAway = false
+            if expectsReturn {
+                // Back from the moment the Pilot's own app was in front.
+                expectsReturn = false
+            } else {
+                agent.personReturned()
+            }
+        }
+        Task { await checkPilot() }
+        if preferences.provider == .apple {
+            // Nothing is sent anywhere by this, so it is done whenever the app comes up.
+            warm()
+        }
+    }
+
+    /// The app has left the screen.
+    func leftTheScreen() {
+        isOnScreen = false
+        wasAway = true
+    }
+
+    /// Keeps asking after the Pilot while the app is on the screen: it can be started or stopped from the Mac at any time.
+    func watchPilot() {
+        guard watching == nil else { return }
+        watching = Task { [weak self] in
+            while !Task.isCancelled {
+                guard let self else { return }
+                if self.isOnScreen, !self.agent.isWorking {
+                    await self.checkPilot()
+                }
+                try? await Task.sleep(for: .seconds(4))
+            }
+        }
+    }
+
+    func checkPilot() async {
+        guard !startingPilot else { return }
+        // Asked every few seconds: what has not changed is not set again, so nothing is redrawn for it.
+        let found = try? await client.status()
+        guard !startingPilot else { return }
+        if found?.session != pilot?.session || found?.deviceName != pilot?.deviceName || found?.system != pilot?.system {
+            pilot = found
+        }
+        if !pilotChecked {
+            pilotChecked = true
+        }
+        if found != nil, pilotTrouble != nil {
+            pilotTrouble = nil
+        }
+    }
+
+    /// Starts the Pilot when it is not running, by opening its own app. The Pilot begins to serve, and puts
+    /// mind back in front. True when it answers at the end of that.
+    @discardableResult
+    func startPilot() async -> Bool {
+        if var status = try? await client.status() {
+            pilot = status
+            pilotChecked = true
+            // It answers. If it has been at one step for a long time, anything more would only wait behind
+            // that step, so it is given a little while to come free.
+            let patience = Date().addingTimeInterval(25)
+            while (status.busy ?? 0) > 20, Date() < patience {
+                try? await Task.sleep(for: .seconds(1))
+                status = (try? await client.status()) ?? status
+            }
+            if let busy = status.busy, busy > 20 {
+                pilotTrouble = "The Pilot has been at one step for \(Int(busy)) seconds and is taking nothing more. It starts itself afresh if that goes on. Ask again in a minute."
+                return false
+            }
+            pilotTrouble = nil
+            return true
+        }
+        guard !startingPilot else { return false }
+        guard PilotStarter.canOpen else {
+            // This build may not open another app by itself. The person does it.
+            pilot = nil
+            pilotChecked = true
+            #if targetEnvironment(simulator)
+            pilotTrouble = "The Pilot is not running. In the simulator it is started from the Mac: run Scripts/pilot start."
+            #else
+            pilotTrouble = "The Pilot is not running. Open mindPilot-Runner from the Home Screen, and ask again when mind. is back in front."
+            #endif
+            return false
+        }
+        startingPilot = true
+        defer { startingPilot = false }
+        // Only the app in front may open another. Just after it is opened, mind is a moment short of being that.
+        let front = Date().addingTimeInterval(2)
+        while UIApplication.shared.applicationState != .active, Date() < front {
+            try? await Task.sleep(for: .milliseconds(50))
+        }
+        guard UIApplication.shared.applicationState == .active else {
+            pilotTrouble = "The Pilot is not running, and it can be started only while mind. is on the screen. Open the app and ask again."
+            return false
+        }
+        // mind is off the screen for a moment, and has to keep running through it.
+        air.need(.work)
+        defer { air.release(.work) }
+        var found: PilotStatus?
+        for attempt in 1...2 {
+            expectsReturn = true
+            guard PilotStarter.open() else {
+                expectsReturn = false
+                pilot = nil
+                pilotChecked = true
+                pilotTrouble = "iOS would not open the Pilot’s own app. It may not be on this \(Device.name): install it from the Mac with Scripts/pilot start."
+                return false
+            }
+            let patience = Date().addingTimeInterval(15)
+            var left = false
+            while found == nil, Date() < patience {
+                try? await Task.sleep(for: .milliseconds(200))
+                found = try? await client.status()
+                let front = UIApplication.shared.applicationState == .active
+                if !front {
+                    left = true
+                } else if left, found == nil, attempt == 1 {
+                    // mind is in front again with no Pilot: its app gave the screen back because Apple's
+                    // test tools never came to it. It has left, and is opened afresh.
+                    break
+                }
+            }
+            guard found == nil, attempt == 1, UIApplication.shared.applicationState == .active else { break }
+            voiceLog("the Pilot's app opened and did not start; opening it afresh")
+            // A moment for the one that did not start to be gone.
+            try? await Task.sleep(for: .milliseconds(1200))
+        }
+        pilot = found
+        pilotChecked = true
+        guard found != nil else {
+            pilotTrouble = "The Pilot’s app opened and did not start. After the \(Device.name) has been restarted it needs the Mac once: with both on the same Wi-Fi, run Scripts/pilot start there."
+            if UIApplication.shared.applicationState != .active, preferences.notifies {
+                // Its empty window is in front, and nothing will bring mind back by itself.
+                Notifier.post(title: "The Pilot did not start", body: "Tap to go back to mind.")
+            }
+            return false
+        }
+        pilotTrouble = nil
+        // The Pilot sends mind back to the front. It is given a moment to arrive before anything else is done.
+        let arrival = Date().addingTimeInterval(4)
+        while UIApplication.shared.applicationState != .active, Date() < arrival {
+            try? await Task.sleep(for: .milliseconds(100))
+        }
+        return true
+    }
+
+    /// Does what was asked for on the command line, once.
+    func runAtLaunch() async {
+        guard !ranAtLaunch else { return }
+        ranAtLaunch = true
+        if let quits = launch.quits {
+            // A trial's own end: nothing that was set for it is left running afterwards.
+            Task {
+                try? await Task.sleep(for: .seconds(quits))
+                exit(0)
+            }
+        }
+        if let task = launch.autorun {
+            showSession()
+            await checkPilot()
+            // Asked for as the app comes up, it waits the moment it takes to be all the way in front, as a
+            // request made by hand always is. From there the first look at the screen costs nothing.
+            let front = Date().addingTimeInterval(2)
+            while UIApplication.shared.applicationState != .active, Date() < front {
+                try? await Task.sleep(for: .milliseconds(50))
+            }
+            ask(task)
+            for addition in launch.additions {
+                Task { [weak self] in
+                    try? await Task.sleep(for: .seconds(addition.after))
+                    // Taken the way the microphone's words are, so that a trial run goes the same road.
+                    self?.hearing(addition.words)
+                    self?.heard(addition.words)
+                }
+            }
+        } else if launch.listens {
+            showSession()
+            toggleListening()
+        }
+        #if DEBUG
+        if let asks = launch.asks, launch.autorun == nil {
+            showSession()
+            agent.rehearse(asking: Approval(action: asks.action, app: asks.app))
+        }
+        #endif
+    }
+
+    private func finished(_ ending: Agent.Ending) {
+        brake.disarm()
+        workBegan = nil
+        switch ending {
+        case .answered(let text):
+            if preferences.speaksAnswers {
+                let began = Date()
+                say(text) { [weak self] in
+                    guard let self else { return }
+                    if self.launch.traces {
+                        // Written again now that the answer has been said, with how long saying it took.
+                        self.voiceNotes["spokeFor"] = JSON(Date().timeIntervalSince(began))
+                        Trace.write(self.agent, ending: ending, notes: self.voiceNotes)
+                    }
+                }
+            }
+            if !isOnScreen, preferences.notifies {
+                Notifier.post(title: "mind.", body: text)
+            }
+        case .failed(let why):
+            if listener.isListening {
+                // In a session the person may not be looking. They are told aloud that it did not work.
+                say(why.clipped(to: 220))
+            }
+            if !isOnScreen, preferences.notifies {
+                Notifier.post(title: "mind. stopped", body: why)
+            }
+        case .stopped:
+            break
+        }
+        // The work is over, and an open microphone stays awake a while for what the person says next. The
+        // sound is let go of last: the voice has asked for it by now, and the microphone keeps it anyway.
+        listener.stir()
+        if holdsForWork {
+            holdsForWork = false
+            air.release(.work)
+        }
+        if launch.traces {
+            voiceNotes["permissions"] = .string(Self.permissions)
+            if let pilotTrouble {
+                voiceNotes["pilotTrouble"] = .string(pilotTrouble)
+            }
+            Trace.write(agent, ending: ending, notes: voiceNotes)
+            // The Pilot's own account of itself goes into the record too, once it has answered.
+            Task { [self] in
+                guard let said = try? await client.diagnostics() else { return }
+                for (name, value) in said {
+                    voiceNotes["pilot." + name] = .string(value)
+                }
+                Trace.write(agent, ending: ending, notes: voiceNotes)
+            }
+        }
+        Task { await checkPilot() }
+    }
+}

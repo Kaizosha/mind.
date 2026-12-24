@@ -1,0 +1,15 @@
+{
+  "originHash" : "f2b7dc0d23a231c04783cf153036ca468ddc8b455348b43f8576ea77268f57e9",
+  "pins" : [
+    {
+      "identity" : "interfacekit",
+      "kind" : "remoteSourceControl",
+      "location" : "https://github.com/Kaizosha/InterfaceKit",
+      "state" : {
+        "revision" : "5cf93ea0dd52767316740682b7f6884804e19d2e",
+        "version" : "4.7.0"
+      }
+    }
+  ],
+  "version" : 3
+}

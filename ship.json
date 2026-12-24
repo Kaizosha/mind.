@@ -1,0 +1,7 @@
+{
+  "project": "mind.xcodeproj",
+  "scheme": "mind",
+  "buildNumberFiles": ["app.json"],
+  "generate": ["python3", "Scripts/generate-project.py"],
+  "whatToTest": "Docs/WHAT-TO-TEST.md"
+}

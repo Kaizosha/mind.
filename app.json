@@ -1,0 +1,15 @@
+{
+  "name": "mind.",
+  "product": "mind",
+  "bundleId": "org.kaizosha.mind",
+  "team": "564DV375U4",
+  "version": "1.0",
+  "build": 1,
+  "category": "public.app-category.productivity",
+  "statusBarHidden": false,
+  "kitVersion": "4.7.0",
+  "motionUsage": "mind. uses device motion to move light across the Kaizōsha logo.",
+  "microphoneUsage": "mind. listens so you can tell it what to do on your iPhone.",
+  "speechUsage": "mind. turns what you say into the task it carries out.",
+  "localNetworkUsage": "mind. can use a model served from a computer on your network."
+}
