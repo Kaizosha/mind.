@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.0 (4)
+
+- 1.0 (3) reached no one. Apple refused it as it was uploaded: what Shortcuts shows for Talk to mind. and Ask mind. said "on this iPhone", and those words may not name a device. They no longer do. Everything listed under 1.0 (3) comes with this build.
+
 ## 1.0 (3)
 
 - Home. Once the opening has played the app opens on Home, where every conversation is a card under the day it was last used. Start is shown once, on a new install.

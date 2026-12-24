@@ -1,6 +1,6 @@
 # What to Test
 
-mind. 1.0 (3): Home, where what you asked is kept. And turning the microphone off pauses the session.
+mind. 1.0 (4): Home, where what you asked is kept. And turning the microphone off pauses the session.
 
 This build is the app alone. The part that works other apps, the Pilot, cannot come through TestFlight: a Mac installs it. Without it, everything here works except the last section.
 

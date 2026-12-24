@@ -38,9 +38,12 @@ final class Summons {
 
 /// Opens mind with the microphone already live. Put on the Action Button, it is the one press that
 /// starts a session from anywhere.
+///
+/// What Shortcuts shows of an action names no device. Apple reads these words when a build is uploaded,
+/// and refuses a build whose description says iPhone.
 struct TalkToMind: AppIntent {
     static let title: LocalizedStringResource = "Talk to mind."
-    static let description: IntentDescription? = IntentDescription("Opens mind. listening, ready to be told what to do on this iPhone.")
+    static let description: IntentDescription? = IntentDescription("Opens mind. listening, ready to be told what to do.")
     static let supportedModes: IntentModes = .foreground
 
     @MainActor
@@ -53,7 +56,7 @@ struct TalkToMind: AppIntent {
 /// Gives mind a task in words, from Shortcuts or Siri.
 struct AskMind: AppIntent {
     static let title: LocalizedStringResource = "Ask mind."
-    static let description: IntentDescription? = IntentDescription("Gives mind. something to do on this iPhone.")
+    static let description: IntentDescription? = IntentDescription("Gives mind. something to do.")
     static let supportedModes: IntentModes = .foreground
 
     @Parameter(title: "Task", requestValueDialog: "What should it do?")

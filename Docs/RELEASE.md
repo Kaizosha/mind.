@@ -30,6 +30,16 @@ App Store Connect needs three things, once.
 - `Scripts/check` passing.
 - A trial on an iPhone: `Scripts/pilot start phone`, then `Scripts/pilot try phone`.
 
+## When Apple refuses an upload
+
+An upload that Xcode hands over without complaint can still be refused while Apple processes it. The build then never appears, and `ship.py testflight` goes on saying `NOT YET LISTED` until it gives up. Ask what became of it (6851802039 is mind. in App Store Connect):
+
+```sh
+python3 ../InterfaceKit/Scripts/asc.py GET '/v1/apps/6851802039/buildUploads?limit=3'
+```
+
+Each upload has a `state`, and one that was refused lists its `errors`. 1.0 (3) was refused with code 90626: a description shown in Shortcuts said "on this iPhone", and those words may not name a device. `Tests/ShortcutsTests.swift` keeps them from it. Mend what is named, take the next build number with `ship.py bump`, and upload again.
+
 ## What a TestFlight build is
 
 Only the app ships. The Pilot is a UI-test runner, signed for development, and neither TestFlight nor the App Store carries one. So a tester who has only the TestFlight build can open mind., talk to it, set up a model and have a conversation with it, and it can answer what it knows. It cannot work other apps until a Pilot is on the phone.
