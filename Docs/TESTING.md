@@ -12,10 +12,11 @@ Scripts/check pictures   # a picture of every screen
 |---|---|---|
 | Unit tests | `Tests/` | The agent's loop against scripted engines and a scripted Pilot; both wire formats, from recorded streams; the Operator's care; the screen as text; the name, attention, echo and pauses of the voice; JSON that keeps its order and digits. |
 | UI tests | `UITests/LaunchTests.swift` | The kit's rules (the opening, Start, Preferences, turning), then the app's own: the conversation above Start, what is typed is asked, Preferences above the conversation, every page of Preferences, that the Pilot's mark stays readable under every sheet, and the question before a risky step: refused by its button, refused by closing the sheet, allowed only by its own button. |
+| UI tests | `UITests/LiveActivityTests.swift` | The Live Activity's buttons, pressed in the list pulled down over the Home Screen: Mic Off pauses the session and keeps the activity, Mic On carries it on, the cross ends it, and a paused session outlives the app, which the system starts again for the button. The microphone is acted out (`MIND_VOICE=pretend`). |
 | Screen tour | `UITests/ScreenTour.swift` | Walks every screen and keeps a picture of each. Skipped unless a folder is named for the pictures. |
 | The Pilot | `mindPilot` scheme | Built, so that it compiles. It is tried for real with `Scripts/pilot`. |
 
-The UI tests launch the app with `MIND_VOICE=0` and `MIND_SPEAKS=0` and a server with no address: nothing asks for the microphone, nothing is said out of the Mac, and nothing is sent anywhere.
+The UI tests launch the app with `MIND_VOICE=0` and `MIND_SPEAKS=0` and a server with no address: nothing asks for the microphone, nothing is said out of the Mac, and nothing is sent anywhere. The Live Activity's tests use `MIND_VOICE=pretend`, and `Scripts/check` first refuses the app the simulator's microphone, which is the Mac's: when the system starts the app again for a button it has no command line, and must find no leave to listen.
 
 The simulators are named `mind iPhone` and `mind iPad`. Ask for them by name, never as `booted`.
 
@@ -51,6 +52,7 @@ Set in the environment when the app is launched, by Xcode, `simctl` or `devicect
 | `MIND_AUTORUN="Open Settings"` | Asks this as soon as the app is up. |
 | `MIND_LISTEN=1` | Starts listening as soon as the app is up. |
 | `MIND_VOICE=0` | The microphone is never opened. |
+| `MIND_VOICE=pretend` | Listening is acted out and no microphone is opened: everything on the screen and in the Live Activity goes as if it listened. |
 | `MIND_SPEAKS=0` | Nothing is said aloud. |
 | `MIND_DEAF=1` | The room is not heard at all, only words put in with `MIND_HEARS`. |
 | `MIND_HEARS="2:mind, open the Clock"` | Takes these words as if said that many seconds in, through the same road as the microphone's. |
@@ -72,4 +74,6 @@ For a trial that does not need the real room, use `MIND_DEAF=1`: an open microph
 
 ## Not yet tried
 
-Honest gaps, as of the first build: an iPad as the phone being worked; Bluetooth headsets and calls arriving mid-task; the Action Button; how much battery an open microphone costs over a day.
+Honest gaps: an iPad as the phone being worked; Bluetooth headsets and calls arriving mid-task; the Action Button; how much battery an open microphone costs over a day.
+
+Mic On in the Live Activity, on an iPhone with the real microphone and the app asleep or ended. The tests press the buttons in a simulator with a microphone that is acted out, which proves the buttons, the pause and the app being started for a button. Whether iOS opens the real microphone from the Lock Screen every time can only be found by pressing it on an iPhone. When it will not, the activity says to open the app, and opening it turns the microphone on.

@@ -10,8 +10,8 @@ struct MindActivityBundle: WidgetBundle {
     }
 }
 
-/// mind. on the Lock Screen and in the Dynamic Island: its full stop, what it is doing, and the way to
-/// stop it. One color throughout, as in the app.
+/// mind. on the Lock Screen and in the Dynamic Island: its full stop, what it is doing, the way to stop
+/// it, and the way to turn its microphone off and on. One color throughout, as in the app.
 struct MindLiveActivity: Widget {
     var body: some WidgetConfiguration {
         ActivityConfiguration(for: MindActivityAttributes.self) { context in
@@ -36,7 +36,7 @@ struct MindLiveActivity: Widget {
                         Saying(state: state, isStale: stale)
                         Spacer(minLength: 0)
                         if !stale {
-                            StopButton(state: state)
+                            Controls(state: state)
                         }
                     }
                     .padding(.horizontal, 6)
@@ -72,7 +72,7 @@ private struct Panel: View {
                 Saying(state: state, isStale: isStale)
                 Spacer(minLength: 0)
                 if !isStale {
-                    StopButton(state: state)
+                    Controls(state: state)
                 }
             }
         }
@@ -158,19 +158,68 @@ private struct Clock: View {
     }
 }
 
-private struct StopButton: View {
+/// The buttons. Stop stops the work. Mic Off turns the microphone off and keeps the session, so the
+/// activity stays to turn it on again with Mic On; only the cross beside that takes it away.
+private struct Controls: View {
     var state: MindActivityAttributes.ContentState
 
     var body: some View {
-        Button(intent: StopMind()) {
-            Label(state.phase.isWork ? "Stop" : "Close", systemImage: state.phase.isWork ? "stop.fill" : "mic.slash.fill")
+        HStack(spacing: 8) {
+            switch state.phase {
+            case .muted:
+                Round(intent: EndMind(), symbol: "xmark", says: "End the session")
+                Wide(intent: SwitchMicrophone(on: true), title: "Mic On", symbol: "mic.fill", says: "Turn the microphone on")
+            case .listening, .resting, .waiting:
+                Wide(intent: SwitchMicrophone(on: false), title: "Mic Off", symbol: "mic.slash.fill", says: "Turn the microphone off")
+            case .thinking, .acting, .asking, .paused:
+                Round(
+                    intent: SwitchMicrophone(on: !state.hears),
+                    symbol: state.hears ? "mic.slash.fill" : "mic.fill",
+                    says: state.hears ? "Turn the microphone off" : "Turn the microphone on"
+                )
+                Wide(intent: StopMind(), title: "Stop", symbol: "stop.fill", says: "Stop the work")
+            }
+        }
+    }
+}
+
+/// A button with its word beside its symbol.
+private struct Wide<Intent: AppIntent>: View {
+    var intent: Intent
+    var title: String
+    var symbol: String
+    /// What VoiceOver says of it.
+    var says: String
+
+    var body: some View {
+        Button(intent: intent) {
+            Label(title, systemImage: symbol)
                 .font(.system(.subheadline).weight(.semibold))
                 .padding(.horizontal, 4)
         }
         .buttonStyle(.bordered)
         .buttonBorderShape(.capsule)
         .tint(.primary)
-        .accessibilityLabel(state.phase.isWork ? "Stop the work" : "Close the microphone")
+        .accessibilityLabel(says)
+    }
+}
+
+/// A button that is its symbol alone, for the second thing there is to do.
+private struct Round<Intent: AppIntent>: View {
+    var intent: Intent
+    var symbol: String
+    var says: String
+
+    var body: some View {
+        Button(intent: intent) {
+            Image(systemName: symbol)
+                .font(.system(.subheadline).weight(.semibold))
+                .frame(width: 20, height: 20)
+        }
+        .buttonStyle(.bordered)
+        .buttonBorderShape(.circle)
+        .tint(.primary)
+        .accessibilityLabel(says)
     }
 }
 
@@ -183,6 +232,7 @@ private extension MindActivityAttributes.ContentState {
         case .paused: "open mind. to carry on"
         case .resting: "say “mind” to wake it"
         case .waiting: "something else has the microphone"
+        case .muted: line.isEmpty ? "the microphone is off" : line
         case .listening, .thinking: ""
         }
     }
@@ -197,7 +247,7 @@ private extension MindActivityAttributes.ContentState.Phase {
         case .thinking: "thinking"
         case .acting: "working"
         case .asking: "waiting for you"
-        case .paused: "paused"
+        case .paused, .muted: "paused"
         }
     }
 
@@ -210,10 +260,11 @@ private extension MindActivityAttributes.ContentState.Phase {
         case .acting: "hand.tap.fill"
         case .asking: "hand.raised.fill"
         case .paused: "pause.fill"
+        case .muted: "mic.slash.fill"
         }
     }
 
     var waitsForPerson: Bool {
-        self == .asking || self == .paused || self == .waiting
+        self == .asking || self == .paused || self == .waiting || self == .muted
     }
 }

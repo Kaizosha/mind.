@@ -69,7 +69,8 @@ struct Dock: View {
 }
 
 /// Where the person types or speaks. One button does what the moment calls for: it sends what is typed,
-/// opens the microphone, wakes it, or closes it.
+/// opens the microphone, wakes it, or turns it off. Turned off, the session is kept: the button says so,
+/// and turns it on again.
 private struct Composer: View {
     @Environment(Hub.self) private var hub
     @FocusState private var typing: Bool
@@ -114,8 +115,13 @@ private struct Composer: View {
                             hub.restMicrophone()
                         }
                     }
-                    Button("Close the Microphone", systemImage: "mic.slash", role: .destructive) {
-                        hub.closeMicrophone()
+                    // A tap turns the microphone off and keeps the session. This is the way to end it.
+                    Button(hub.preferences.keepsListening ? "End the Session" : "Close the Microphone", systemImage: "xmark", role: .destructive) {
+                        hub.endSession()
+                    }
+                } else if hub.isMuted {
+                    Button("End the Session", systemImage: "xmark", role: .destructive) {
+                        hub.endSession()
                     }
                 }
             }
@@ -147,7 +153,7 @@ private struct Composer: View {
         if sends {
             return "arrow.up"
         }
-        guard hub.listener.isListening else { return "mic.fill" }
+        guard hub.listener.isListening else { return hub.isMuted ? "mic.slash.fill" : "mic.fill" }
         if hub.listener.waitingFor != nil {
             return "mic.slash.fill"
         }
@@ -158,8 +164,11 @@ private struct Composer: View {
         if sends {
             return "Send"
         }
-        guard hub.listener.isListening else { return "Speak" }
-        return hub.listener.isResting ? "Wake mind." : "Close the microphone"
+        guard hub.listener.isListening else { return hub.isMuted ? "Turn the microphone on" : "Speak" }
+        if hub.listener.isResting {
+            return "Wake mind."
+        }
+        return hub.preferences.keepsListening ? "Turn the microphone off" : "Close the microphone"
     }
 
     private var prompt: String {
@@ -169,7 +178,10 @@ private struct Composer: View {
             }
             return hub.listener.isResting ? "Say “mind”, or type" : "Type, or just say it"
         }
-        return hub.agent.isWorking ? "Add something" : "Ask mind."
+        if hub.agent.isWorking {
+            return "Add something"
+        }
+        return hub.isMuted ? "Mic off. Type, or tap to speak" : "Ask mind."
     }
 
     private func act() {

@@ -17,7 +17,7 @@ final class SceneDelegate: UIResponder, UIWindowSceneDelegate {
             // Hosting its own unit tests: nothing to show, and nothing to start.
             window.rootViewController = UIViewController()
         } else {
-            let interface = MindInterface(hub: Hub())
+            let interface = MindInterface(hub: Hub.shared)
             self.interface = interface
             window.rootViewController = interface.launch
             // The mark the Pilot knows this run of mind by: Apple's testing tools read a window's identifier,

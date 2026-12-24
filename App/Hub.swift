@@ -7,6 +7,10 @@ import UIKit
 @MainActor
 @Observable
 final class Hub {
+    /// The one there is. A window makes it, and so does a button in the Live Activity when the system has
+    /// started the app for that alone.
+    static let shared = Hub()
+
     let preferences: Preferences
     let agent: Agent
     let listener: Listener
@@ -22,6 +26,11 @@ final class Hub {
     private(set) var pilotTrouble: String?
     /// What is being typed.
     var draft = ""
+    /// Whether the person has turned the microphone off and kept the session. The Live Activity stays up
+    /// and says so, and it or the app's own button turns the microphone on again.
+    private(set) var isMuted = false
+    /// What to do about a microphone that would not be turned on from the Live Activity.
+    private(set) var microphoneTrouble: String?
     /// Set by the interface: brings the conversation onto the screen, when something asked for elsewhere begins.
     @ObservationIgnored var showSession: () -> Void = {}
     @ObservationIgnored private var watching: Task<Void, Never>?
@@ -60,6 +69,7 @@ final class Hub {
     /// What was heard and said aloud in the last piece of work, for the record of a trial run.
     @ObservationIgnored private var voiceNotes: [String: JSON] = [:]
     @ObservationIgnored private var listenedAt: Date?
+    @ObservationIgnored private var followsActivity = false
 
     init(launch: Launch = .current) {
         self.launch = launch
@@ -163,16 +173,35 @@ final class Hub {
         activity.note = { [weak self] line in
             self?.voiceLog(line)
         }
-        activity.clearLeftovers()
-        ActivityCommands.stop = { [weak self] in
-            self?.stoppedFromActivity()
+        activity.again = { [weak self] in
+            self?.showActivity()
         }
+        activity.removed = { [weak self] in
+            // Swiped off the Lock Screen, or ended by the system after its hours. A session that was only
+            // waiting there with its microphone off is over.
+            self?.isMuted = false
+            self?.microphoneTrouble = nil
+        }
+        // What an earlier run left on the screen is taken up. A session whose microphone was turned off is
+        // still there and still paused. Anything else is ended when the app first shows how it stands.
+        isMuted = activity.adopt()?.phase == .muted
+        ActivityCommands.stop = { [weak self] in
+            await self?.stoppedFromActivity()
+        }
+        ActivityCommands.microphone = { [weak self] on in
+            await self?.switchedFromActivity(on)
+        }
+        ActivityCommands.end = { [weak self] in
+            await self?.endedFromActivity()
+        }
+        followActivity()
     }
 
     // MARK: The Live Activity
 
     /// What the Lock Screen and the Dynamic Island should show now. Nil when there is nothing to show:
-    /// no work under way and the microphone closed, or the person has turned the Live Activity off.
+    /// no work under way, the microphone closed and no session kept, or the person has turned the Live
+    /// Activity off.
     private var activityState: MindActivityAttributes.ContentState? {
         guard preferences.liveActivity else { return nil }
         var steps = 0
@@ -180,39 +209,40 @@ final class Hub {
             if entry.kind == .person { break }
             if entry.kind == .step { steps += 1 }
         }
-        func working(_ phase: MindActivityAttributes.ContentState.Phase, _ line: String = "") -> MindActivityAttributes.ContentState {
-            .init(phase: phase, line: line.clipped(to: 80), since: workBegan, steps: steps)
-        }
-        switch agent.phase {
-        case .asking(let approval):
-            return working(.asking, approval.action)
-        case .paused:
-            return working(.paused)
-        case .acting(let doing):
-            return working(.acting, doing)
-        case .thinking:
-            return working(.thinking)
-        case .idle:
-            guard listener.isListening else { return nil }
-            let phase: MindActivityAttributes.ContentState.Phase = listener.waitingFor != nil ? .waiting : (listener.isResting ? .resting : .listening)
-            return .init(phase: phase, line: "", since: nil, steps: 0)
-        }
+        return ActivityPicture(
+            phase: agent.phase,
+            steps: steps,
+            since: workBegan,
+            listening: listener.isListening,
+            resting: listener.isResting,
+            waiting: listener.waitingFor != nil,
+            muted: isMuted,
+            trouble: microphoneTrouble
+        ).state
     }
 
     /// Keeps the Live Activity in step with the work and the microphone, from now on.
     func followActivity() {
+        guard !followsActivity else { return }
+        followsActivity = true
+        trackActivity()
+    }
+
+    private func trackActivity() {
         withObservationTracking {
             _ = activityState
         } onChange: { [weak self] in
             Task { @MainActor [weak self] in
                 self?.showActivity()
-                self?.followActivity()
+                self?.trackActivity()
             }
         }
     }
 
-    private func showActivity() {
-        activity.show(activityState, inFront: UIApplication.shared.applicationState == .active)
+    /// - Parameter inFront: Whether the app is known to be on the screen. Left out, an app that is not
+    ///   behind counts: one that is still coming up is neither, and the system decides.
+    private func showActivity(inFront: Bool? = nil) {
+        activity.show(activityState, inFront: inFront ?? (UIApplication.shared.applicationState != .background))
     }
 
     /// The person turned the Live Activity on or off.
@@ -220,14 +250,50 @@ final class Hub {
         showActivity()
     }
 
-    /// The button in the Live Activity: it stops the work, and with no work under way it closes the microphone.
-    private func stoppedFromActivity() {
+    /// Stop, in the Live Activity. It stops the work. With none under way it turns the microphone off, as
+    /// the button beside it does.
+    private func stoppedFromActivity() async {
         voiceLog("stopped from the Live Activity")
         if agent.isWorking {
             agent.stop(because: "Stopped from the Lock Screen.")
-        } else {
-            closeMicrophone()
+        } else if listener.isListening {
+            speaker.hush()
+            isMuted = true
+            listener.cancel(because: "turned off from the Live Activity")
         }
+        showActivity()
+        await activity.settled()
+    }
+
+    /// Mic Off and Mic On, in the Live Activity. Off keeps the session: the activity stays, and says the
+    /// microphone is off. On opens it again from wherever the person is, the Lock Screen included.
+    private func switchedFromActivity(_ on: Bool) async {
+        voiceLog("the microphone was turned \(on ? "on" : "off") from the Live Activity")
+        if on {
+            if await !listen() {
+                // It would not open from here. The session stays as it was, and the activity says what to do.
+                isMuted = true
+                microphoneTrouble = "open mind. to turn it on"
+            }
+        } else {
+            isMuted = true
+            microphoneTrouble = nil
+            if listener.isListening {
+                speaker.hush()
+                // Turned off, as against finished with: what was being said is not taken as a request.
+                listener.cancel(because: "turned off from the Live Activity")
+            }
+        }
+        showActivity()
+        // The system runs the app for the button and no longer. What it did has to show before then.
+        await activity.settled()
+    }
+
+    private func endedFromActivity() async {
+        voiceLog("the session was ended from the Live Activity")
+        endSession()
+        showActivity()
+        await activity.settled()
     }
 
     // MARK: What is said aloud
@@ -328,7 +394,9 @@ final class Hub {
             speaker.hush()
             listener.rest()
         case .close:
+            // The session is kept: the Live Activity says the microphone is off, and turns it on again.
             speaker.hush()
+            isMuted = listener.keeps
             listener.cancel(because: "told to stop listening")
         case .request(let text):
             adoptChoices()
@@ -437,7 +505,7 @@ final class Hub {
         agent.send(text)
     }
 
-    /// A tap on the microphone: opens it, wakes it when it is resting, and closes it when it is awake.
+    /// A tap on the microphone: opens it, wakes it when it is resting, and turns it off when it is awake.
     func toggleListening() {
         if listener.isListening {
             if listener.isResting {
@@ -447,30 +515,54 @@ final class Hub {
             }
             closeMicrophone()
         } else {
-            guard launch.voice else { return }
-            adoptChoices()
-            listenedAt = Date()
-            haltedBySaying = false
-            listener.keeps = preferences.keepsListening
-            // In a session a short pause is enough: what is cut off can simply be added. A single request
-            // has no second chance, so it is given longer.
-            listener.pause = preferences.keepsListening ? 0.6 : 1.0
-            listener.attention.afterQuiet = preferences.afterQuiet
-            listener.attention.linger = launch.linger ?? 30
-            listener.gates = launch.gates
-            listener.deaf = launch.deaf
-            air.chimes = preferences.voiceSounds
-            warm()
-            voiceLog("asked to listen, " + (preferences.keepsListening ? "kept open" : "for one request") + "; " + Self.permissions)
-            Task {
-                await listener.start()
-                if listener.isListening {
-                    rehearse()
-                } else {
-                    voiceLog("did not start: " + (listener.problem ?? "no reason given"))
-                }
-            }
+            Task { await listen() }
         }
+    }
+
+    /// Opens the microphone with the person's choices. True when it is open at the end of that.
+    @discardableResult
+    func listen() async -> Bool {
+        guard !listener.isListening else { return true }
+        guard launch.voice else { return false }
+        if UIApplication.shared.applicationState == .background, !launch.pretends, !Self.mayListen {
+            // Asked for from the Lock Screen. iOS asks the person for the microphone only with the app in
+            // front, so from here it is either allowed already or it is not to be had.
+            voiceLog("did not start: " + Self.permissions)
+            return false
+        }
+        adoptChoices()
+        listenedAt = Date()
+        haltedBySaying = false
+        listener.keeps = preferences.keepsListening
+        // In a session a short pause is enough: what is cut off can simply be added. A single request
+        // has no second chance, so it is given longer.
+        listener.pause = preferences.keepsListening ? 0.6 : 1.0
+        listener.attention.afterQuiet = preferences.afterQuiet
+        listener.attention.linger = launch.linger ?? 30
+        listener.gates = launch.gates
+        listener.deaf = launch.deaf
+        air.chimes = preferences.voiceSounds
+        warm()
+        voiceLog("asked to listen, " + (preferences.keepsListening ? "kept open" : "for one request") + "; " + Self.permissions)
+        if launch.pretends {
+            // A check of what an open microphone shows: everything goes as if it listened, and none is opened.
+            listener.rehearse(keeps: preferences.keepsListening)
+        } else {
+            await listener.start()
+        }
+        guard listener.isListening else {
+            voiceLog("did not start: " + (listener.problem ?? "no reason given"))
+            return false
+        }
+        isMuted = false
+        microphoneTrouble = nil
+        rehearse()
+        return true
+    }
+
+    /// Whether the person has already allowed both things that listening takes.
+    private static var mayListen: Bool {
+        SFSpeechRecognizer.authorizationStatus() == .authorized && AVAudioApplication.shared.recordPermission == .granted
     }
 
     /// Opens the microphone, or wakes it when it is open and resting. It never closes it.
@@ -484,10 +576,24 @@ final class Hub {
         }
     }
 
+    /// The app's own microphone button, while the microphone is awake: what was heard is handed over and
+    /// the microphone is turned off. Kept open, that pauses the session and does not end it: the Live
+    /// Activity stays and says the microphone is off, and it or the button turns it on again.
     func closeMicrophone() {
         guard listener.isListening else { return }
         speaker.hush()
+        isMuted = listener.keeps
         listener.stop()
+    }
+
+    /// Ends the session: the microphone is closed and the Live Activity goes with it. Work that is under
+    /// way is not stopped by this.
+    func endSession() {
+        isMuted = false
+        microphoneTrouble = nil
+        guard listener.isListening else { return }
+        speaker.hush()
+        listener.cancel(because: "the session was ended")
     }
 
     /// Lets an open microphone rest now: it stays open and waits for its name.
@@ -551,7 +657,12 @@ final class Hub {
     func cameToFront() {
         isOnScreen = true
         // A Live Activity can start only now, with the app in front.
-        showActivity()
+        showActivity(inFront: true)
+        if isMuted, microphoneTrouble != nil, !listener.isListening {
+            // Mic On was pressed in the Live Activity and iOS would not open the microphone from there. The
+            // person has come to the app for it, as the activity said to.
+            Task { await listen() }
+        }
         if wasAway {
             wasAway = false
             if expectsReturn {

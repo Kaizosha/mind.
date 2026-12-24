@@ -13,6 +13,8 @@ import Foundation
 ///                                        that were heard and said in Documents/voice.json
 ///     MIND_VOICE=0                   the microphone is never opened, so nothing asks for it: for checks
 ///                                        of the screens on a simulator
+///     MIND_VOICE=pretend             listening is acted out and no microphone is opened: for checks of
+///                                        what an open microphone shows, the Live Activity above all
 ///     MIND_ASKS="Tap “Send”|Messages"  shows the question asked before a step that cannot be taken back,
 ///                                        with nothing behind it: for checks of that screen. Debug builds only
 ///     MIND_KEEP_CHOICES=1            the choices given here are saved, as if made in Preferences: for
@@ -56,6 +58,8 @@ struct Launch: Sendable {
     var deaf = false
     /// Whether the microphone may be opened at all.
     var voice = true
+    /// Whether listening is only acted out: everything goes as if the microphone were open, and none is.
+    var pretends = false
     /// Whether the choices given for this run are saved.
     var keepsChoices = false
     /// A step to ask about, and the app it would be in, with nothing behind the question.
@@ -106,6 +110,7 @@ struct Launch: Sendable {
         gates = environment["MIND_GATE"] != "0"
         deaf = environment["MIND_DEAF"] == "1"
         voice = environment["MIND_VOICE"] != "0"
+        pretends = environment["MIND_VOICE"] == "pretend"
         keepsChoices = environment["MIND_KEEP_CHOICES"] == "1"
         if let question = environment["MIND_ASKS"]?.trimmed, !question.isEmpty {
             let parts = question.split(separator: "|", maxSplits: 1).map { String($0).trimmed }

@@ -266,7 +266,11 @@ struct ListeningTests {
         // What is not said to it is let go by: nothing is handed on, and nothing is shown.
         ear.listener.hears("did you see the game last night")
         #expect(ear.listener.heard.isEmpty)
-        try? await Task.sleep(for: .milliseconds(120))
+        // The quiet that ends it is short here. It is waited for and not guessed at: other tests are
+        // running at the same time.
+        for _ in 0..<40 where !ear.notes.contains("let 7 words go by") {
+            try? await Task.sleep(for: .milliseconds(50))
+        }
         #expect(ear.said.isEmpty)
         #expect(ear.partials.isEmpty)
         #expect(ear.listener.isResting)

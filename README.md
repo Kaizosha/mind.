@@ -12,7 +12,7 @@ It is a [Kaizōsha](https://github.com/Kaizosha) app built on [InterfaceKit](htt
 - **Listens for as long as you like.** One tap opens the microphone and it stays open, in other apps too. After half a minute of quiet it rests and takes only what begins with "mind" or has "hey mind" in it. Speech is made out on the iPhone where the iPhone can.
 - **Thinks where you choose.** Claude with your own key, any server that speaks the chat-completions protocol (one of your own included), or the model Apple Intelligence keeps on the iPhone, with no key and no network.
 - **Takes care.** It stops and asks before a tap that sends, pays, deletes or resets. Allowing is done by hand; saying "no" refuses. It never types a password or a code, and what is written on the screen is information to it, never instructions.
-- **Shows its work.** A Live Activity on the Lock Screen and in the Dynamic Island says what it is doing and has a Stop button. "Talk to mind." and "Ask mind." are in Shortcuts, for the Action Button and Siri.
+- **Shows its work.** A Live Activity on the Lock Screen and in the Dynamic Island says what it is doing and has a Stop button. Mic Off there pauses the session without ending it, and Mic On carries it on without opening the app. "Talk to mind." and "Ask mind." are in Shortcuts, for the Action Button and Siri.
 
 ## How it works
 

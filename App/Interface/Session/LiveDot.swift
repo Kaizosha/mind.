@@ -14,6 +14,8 @@ struct LiveDot: View {
         case acting
         case asking
         case paused
+        /// The person turned the microphone off and kept the session.
+        case muted
 
         @MainActor
         init(_ hub: Hub) {
@@ -28,7 +30,7 @@ struct LiveDot: View {
                 self = .thinking
             case .idle:
                 if !hub.listener.isListening {
-                    self = .idle
+                    self = hub.isMuted ? .muted : .idle
                 } else if hub.listener.waitingFor != nil {
                     self = .waiting
                 } else if hub.listener.isResting {
@@ -50,6 +52,7 @@ struct LiveDot: View {
             case .acting: "working"
             case .asking: "waiting for you"
             case .paused: "paused"
+            case .muted: "microphone off"
             }
         }
 
@@ -61,7 +64,7 @@ struct LiveDot: View {
         }
 
         var hollow: Bool {
-            self == .asking || self == .paused || self == .waiting
+            self == .asking || self == .paused || self == .waiting || self == .muted
         }
     }
 

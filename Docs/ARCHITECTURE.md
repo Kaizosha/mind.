@@ -31,6 +31,16 @@ Keeping the thinking in the app and only the hands in the Pilot is deliberate. T
 
 All the while, `Hub` keeps the Live Activity in step through `ActivityKeeper`, and `Air` holds the audio session so that iOS keeps the app running while another app is in front.
 
+## A session that pauses
+
+Turning the microphone off does not end a session. `Hub.isMuted` marks a session whose microphone the person turned off: with the app's own microphone button, with Mic Off in the Live Activity, or by saying "stop listening". The microphone is closed and the audio session is let go, so nothing runs and iOS may put the app to sleep. The Live Activity stays and says so, and that showing is given no end, because what it says is true whether the app is running or not. `ActivityPicture` works out what the activity shows, apart from the Hub so that it is checked on its own.
+
+The buttons in the Live Activity are intents that the system runs in the app: `StopMind`, `SwitchMicrophone` and `EndMind`, in `Shared/Activity/MindActivity.swift`. `SwitchMicrophone` is an audio recording intent, which is the way iOS lets an app begin to listen while it is not in front, and only while its Live Activity is up.
+
+The system can start the app for a button with no window at all. So the Hub is one shared object, made by a window or by a button (`ActivityCommands.prepare`), and at its start `ActivityKeeper.adopt()` takes up the activity an earlier run left on the screen: a paused session is still paused after the app has been ended and started again, and anything else left behind is ended. If iOS will not open the microphone from the Lock Screen, the activity says to open mind., and coming to the app turns it on.
+
+Only End ends a session: the cross beside Mic On, or End the Session under a touch and hold of the app's microphone button.
+
 ## The app, by folder
 
 - **`App/Hub.swift`** The one place the parts meet. It owns the preferences, the agent, the listener, the speaker and what is known of the Pilot, and it is what the screens observe.
@@ -39,7 +49,7 @@ All the while, `Hub` keeps the Live Activity in step through `ActivityKeeper`, a
 - **`App/Phone/`** `Operator` is the model's hands as the app sees them: it resolves an element number to a point, refuses to touch mind.'s own window, holds risky steps, and notices when the screen has moved under a tap. `Toolbox` is the list of tools. `PilotClient` is the HTTP client. `PilotStarter` opens the Pilot's app from a build made on a Mac. `AppDirectory` knows apps by name.
 - **`App/Voice/`** `Air`, `Listener`, `Hearing` (the name, attention, echo, the voice gate), `Spoken`, `Speaker`, `VolumeBrake`, and `Rehearsal`, which says words out of the phone's speaker for a trial.
 - **`App/Support/`** `Preferences` (saved choices), `Keychain`, `Launch` (hooks for trials), `Intents` (Shortcuts), `Notifier`.
-- **`App/Activity/`** `ActivityKeeper` starts, updates and ends the Live Activity.
+- **`App/Activity/`** `ActivityKeeper` starts, updates and ends the Live Activity, and takes up one that an earlier run left. `ActivityPicture` works out what it shows.
 
 ## The Pilot, by file
 

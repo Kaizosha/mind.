@@ -1,5 +1,13 @@
 # Changelog
 
+## 1.0 (2)
+
+- Turning the microphone off pauses the session and no longer ends it. Mic Off in the Live Activity, a tap on the app's microphone button, or "stop listening" closes the microphone and keeps the Live Activity, which says so. Mic On there turns it on again without opening the app, from the Lock Screen too.
+- The Live Activity has Stop for the work and a button for the microphone at the same time, and a cross that ends a paused session.
+- A paused session is still there after the app has been ended: the system starts the app again for the button.
+- End the Session is under a touch and hold of the microphone button.
+- The Live Activity starts when listening begins as the app is still coming up. Before, it could be asked for a moment too early and never shown; on an iPad that was every time. It is asked for again after a refusal, and once more when the app comes to the front.
+
 ## 1.0 (1)
 
 The first build.

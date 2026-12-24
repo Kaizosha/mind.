@@ -19,11 +19,13 @@ struct MindActivityAttributes: ActivityAttributes {
             /// A step waits to be allowed, which line names. It is allowed in the app, by hand.
             case asking
             case paused
+            /// The person turned the microphone off and kept the session. It is turned on again from here.
+            case muted
 
-            /// Whether a piece of work is under way, as against a microphone that is only open.
+            /// Whether a piece of work is under way, as against a microphone that is only open or off.
             var isWork: Bool {
                 switch self {
-                case .listening, .resting, .waiting: false
+                case .listening, .resting, .waiting, .muted: false
                 case .thinking, .acting, .asking, .paused: true
                 }
             }
@@ -36,25 +38,93 @@ struct MindActivityAttributes: ActivityAttributes {
         var since: Date?
         /// How many steps the work has taken on the phone.
         var steps: Int
+        /// Whether the microphone is open.
+        var hears: Bool
+
+        init(phase: Phase, line: String = "", since: Date? = nil, steps: Int = 0, hears: Bool) {
+            self.phase = phase
+            self.line = line
+            self.since = since
+            self.steps = steps
+            self.hears = hears
+        }
+
+        /// An activity that an earlier version of the app left on the screen says nothing of the microphone.
+        init(from decoder: any Decoder) throws {
+            let values = try decoder.container(keyedBy: CodingKeys.self)
+            phase = try values.decode(Phase.self, forKey: .phase)
+            line = try values.decodeIfPresent(String.self, forKey: .line) ?? ""
+            since = try values.decodeIfPresent(Date.self, forKey: .since)
+            steps = try values.decodeIfPresent(Int.self, forKey: .steps) ?? 0
+            hears = try values.decodeIfPresent(Bool.self, forKey: .hears) ?? (phase == .listening || phase == .resting)
+        }
     }
 }
 
-/// What the Live Activity's button does. The system runs it in the app, not in the extension that drew
-/// the button: the app sets stop when it starts, and in the extension it is never called.
+/// What the Live Activity's buttons do. The system runs them in the app, not in the extension that drew
+/// them: the app sets these when it starts, and in the extension they are never called.
 @MainActor
 enum ActivityCommands {
-    static var stop: () -> Void = {}
+    /// Makes the app's parts. The system can start the app for a button with no window, and it is the
+    /// window that makes them otherwise.
+    static var prepare: @MainActor () -> Void = {}
+    static var stop: @MainActor () async -> Void = {}
+    /// Turns the microphone off and keeps the session, or turns it on again.
+    static var microphone: @MainActor (Bool) async -> Void = { _ in }
+    /// Ends the session: the microphone stays off, and the Live Activity goes.
+    static var end: @MainActor () async -> Void = {}
 }
 
-/// Stops the work that is under way. With none, closes the microphone.
+/// Stops the work that is under way. With none, turns the microphone off.
 struct StopMind: LiveActivityIntent {
     static let title: LocalizedStringResource = "Stop mind."
-    static let description: IntentDescription? = IntentDescription("Stops what mind. is doing, or closes its microphone.")
+    static let description: IntentDescription? = IntentDescription("Stops what mind. is doing.")
     static let isDiscoverable = false
 
     @MainActor
     func perform() async throws -> some IntentResult {
-        ActivityCommands.stop()
+        ActivityCommands.prepare()
+        await ActivityCommands.stop()
+        return .result()
+    }
+}
+
+/// Turns the microphone off without ending the session, or on again.
+///
+/// It is an audio recording intent for the sake of turning it on: that is the way iOS lets an app begin
+/// to listen while it is not in front, and it lets it only while the app's Live Activity is up.
+struct SwitchMicrophone: LiveActivityIntent, AudioRecordingIntent {
+    static let title: LocalizedStringResource = "Turn the Microphone On or Off"
+    static let description: IntentDescription? = IntentDescription("Turns mind.’s microphone off and keeps the session, or turns it on again.")
+    static let isDiscoverable = false
+
+    @Parameter(title: "On")
+    var on: Bool
+
+    init() {}
+
+    init(on: Bool) {
+        self.on = on
+    }
+
+    @MainActor
+    func perform() async throws -> some IntentResult {
+        ActivityCommands.prepare()
+        await ActivityCommands.microphone(on)
+        return .result()
+    }
+}
+
+/// Ends a session whose microphone is off, which takes the Live Activity away.
+struct EndMind: LiveActivityIntent {
+    static let title: LocalizedStringResource = "End the Session"
+    static let description: IntentDescription? = IntentDescription("Ends mind.’s session and takes its Live Activity away.")
+    static let isDiscoverable = false
+
+    @MainActor
+    func perform() async throws -> some IntentResult {
+        ActivityCommands.prepare()
+        await ActivityCommands.end()
         return .result()
     }
 }

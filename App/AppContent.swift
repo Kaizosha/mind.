@@ -38,6 +38,10 @@ enum AppContent {
                 ? .init(symbol: "moon.zzz", title: "Resting", value: pilot)
                 : .init(symbol: "waveform", title: "Listening", value: pilot)
         }
+        if hub.isMuted {
+            // The session is kept and its microphone is off. A tap turns it on again.
+            return .init(symbol: "mic.slash", title: "Paused", value: pilot)
+        }
         return .init(symbol: "waveform", title: "Speak", value: pilot)
     }
 
@@ -88,7 +92,7 @@ enum AppContent {
                             hub.liveActivityChoiceChanged()
                         }
                     ).keywords("lock screen dynamic island"),
-                    .note("Shows what it is doing on the Lock Screen and in the Dynamic Island, with a button that stops it."),
+                    .note("Shows what it is doing on the Lock Screen and in the Dynamic Island, with buttons that stop it and turn the microphone off and on."),
                 ]),
                 .appearance(footer: "Use your device’s appearance, or keep \(name) light or dark."),
                 // Haptics appears here on iPhone only; System Settings is always there.
@@ -199,7 +203,7 @@ enum AppContent {
                 .init(
                     id: "rest",
                     question: "How do I make it rest, or stop listening?",
-                    answer: "Say “that’s all” to let it rest at once, and “stop listening” to close the microphone. Touching and holding the microphone button offers both."
+                    answer: "Say “that’s all” to let it rest at once, and “stop listening” to turn the microphone off. Tapping the microphone button, or Mic Off in the Live Activity, turns it off too. That pauses the session and does not end it: the Live Activity stays, and Mic On there turns the microphone on again, from the Lock Screen as well. To end the session, touch and hold the microphone button, or tap the cross beside Mic On."
                 ),
             ]),
             .init(title: "Care", topics: [
@@ -228,7 +232,7 @@ enum AppContent {
                 .init(
                     id: "activity",
                     question: "What is the Live Activity for?",
-                    answer: "While the microphone is open or work is under way, the Lock Screen and the Dynamic Island show what it is doing: listening, resting, thinking, or the step it is on. Stop is there too. Turn it off in Preferences, under Make It Yours."
+                    answer: "While a session is on or work is under way, the Lock Screen and the Dynamic Island show what it is doing: listening, resting, thinking, or the step it is on. Stop is there, and so are Mic Off and Mic On, which pause the session and carry it on without opening \(name). Turn it off in Preferences, under Make It Yours."
                 ),
             ]),
             .init(title: "Kaizōsha", topics: [
@@ -255,7 +259,7 @@ enum AppContent {
                     .init(id: "voice", title: "A Microphone That Stays Open", detail: "One tap opens it. Add to a task while it runs, talk over an answer, say “stop”. After a quiet spell it rests until it hears “mind”."),
                     .init(id: "models", title: "Your Choice of Model", detail: "Claude with your own API key, any server that speaks OpenAI’s chat completions, or a model that runs on this \(Device.name)."),
                     .init(id: "care", title: "Asks First", detail: "It stops before anything that sends, pays, deletes or resets, and waits for you to allow it by hand."),
-                    .init(id: "activity", title: "Live Activity", detail: "What it is doing, on the Lock Screen and in the Dynamic Island, with a button that stops it."),
+                    .init(id: "activity", title: "Live Activity", detail: "What it is doing, on the Lock Screen and in the Dynamic Island. Stop stops the work. Mic Off pauses the session and Mic On carries it on, without opening \(name)."),
                     .init(id: "shortcuts", title: "Shortcuts", detail: "Talk to \(name) from the Action Button, and hand it tasks from Siri and the Shortcuts app."),
                 ]),
             ]),

@@ -9,6 +9,11 @@ final class AppDelegate: UIResponder, UIApplicationDelegate {
     ) -> Bool {
         // Appearance and haptics can also be changed on the app's page in the Settings app.
         InterfacePreferences.synchronizeWithSystemSettings()
+        if !Launch.current.isTesting {
+            // A button in the Live Activity can have the system start the app with no window at all. The
+            // app's parts are made for it then, as a window would have made them.
+            ActivityCommands.prepare = { _ = Hub.shared }
+        }
         return true
     }
 

@@ -11,6 +11,18 @@ With Keep Listening on, one tap opens the microphone and it stays open: through 
 
 With Keep Listening off, each tap takes one request and closes the microphone at the first pause.
 
+## Turning the microphone off
+
+Off is a pause, not an end. Tap the microphone button, tap Mic Off in the Live Activity, or say "stop listening": the microphone closes, the orange dot at the top of the screen goes out, and the session stays. The Live Activity says "paused, the microphone is off". Mic On there turns it on again without opening the app, from the Lock Screen too, and so does the app's own button.
+
+To end the session, tap the cross beside Mic On, or touch and hold the microphone button and choose End the Session. With Keep Listening off there is no session to keep: each tap is one request.
+
+Mic Off in the Live Activity drops what was being said at that moment. The app's own button hands it over as a request, since there the words are on the screen to be seen.
+
+While work is under way the Live Activity has both: Stop for the work, and a round button for the microphone.
+
+If iOS will not open the microphone from the Lock Screen, the activity says "open mind. to turn it on", and opening the app turns it on.
+
 ## Resting, and the name
 
 An open microphone hears the room: a television, people talking to each other. So after half a minute of quiet, mind. rests. Resting, it takes only what is said to it by name.
@@ -48,7 +60,7 @@ No model is asked about these. They are in `App/Voice/Spoken.swift`.
 |---|---|
 | "stop", "cancel", "never mind", "hold on", "that's enough", "mind, stop" | The work stops. While something is being done, "stop" is acted on before you have finished saying it. |
 | "that's all", "goodbye", "I'm done" | It rests until called by name. |
-| "stop listening", "mic off", "close the microphone" | The microphone closes. |
+| "stop listening", "mic off", "close the microphone" | The microphone is turned off and the session is kept. Mic On in the Live Activity turns it on again. |
 | "no", "don't", "don't do that", to a step waiting to be allowed | The step is refused. |
 
 There is no word that allows a step. Something that sends, pays or deletes is allowed by hand.

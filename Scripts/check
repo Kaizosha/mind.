@@ -36,6 +36,14 @@ step() {
     grep -E "Executed [0-9]+ tests|Test run with|\*\* " "$LOG" | tail -2
 }
 
+# The Live Activity's buttons are pressed with the app ended too. The system starts it again then, with
+# nothing on its command line, and it must find no leave to listen: a simulator's microphone is the Mac's.
+deaf() {
+    xcrun simctl boot "$1" > /dev/null 2>&1 || true
+    xcrun simctl bootstatus "$1" > /dev/null 2>&1 || true
+    xcrun simctl privacy "$1" revoke microphone org.kaizosha.mind > /dev/null 2>&1 || true
+}
+
 tests() {
     name="$1"
     shift
@@ -59,7 +67,9 @@ pictures)
 all)
     simulator "$PAD" "iPad Pro 13-inch (M5)"
     step "The unit tests." tests "$PHONE" -only-testing:mindTests
+    deaf "$PHONE"
     step "The UI tests on an iPhone." tests "$PHONE" -only-testing:mindUITests
+    deaf "$PAD"
     step "The UI tests on an iPad." tests "$PAD" -only-testing:mindUITests
     step "A build of the Pilot." xcodebuild build-for-testing -project mind.xcodeproj -scheme mindPilot \
         -destination "platform=iOS Simulator,name=$PHONE" -derivedDataPath "$DERIVED"
