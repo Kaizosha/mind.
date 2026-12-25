@@ -47,6 +47,8 @@ What would change it: an iPhone on which `BGTaskScheduler.supportedResources` ha
 
 For each step: the job, the conversation so far, and the screen as it is now. The screen is a line naming the app in front, a numbered list of what is on it, and a screenshot when Send Screenshots is on.
 
+"Open Maps", and nothing more, is sent nowhere: mind. does that by itself, unless something of that name is on the screen.
+
 That means whatever is on the screen while mind. works is read by the model you chose. Choose one you trust with it, and for something private, Apple Intelligence keeps it on the phone.
 
 mind. itself collects nothing. There is no account, no analytics, and no server of its own.

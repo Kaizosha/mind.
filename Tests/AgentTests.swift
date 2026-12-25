@@ -88,7 +88,7 @@ struct AgentTests {
         var began = 0
 
         @MainActor
-        init(_ steps: [ScriptedEngine.Step], sees: Bool = true, maxSteps: Int = 40, pilot answer: (@Sendable (PilotRequest, Int) throws -> PilotResponse)? = nil) {
+        init(_ steps: [ScriptedEngine.Step], sees: Bool = true, maxSteps: Int = 40, opensPlainly: Bool = false, pilot answer: (@Sendable (PilotRequest, Int) throws -> PilotResponse)? = nil) {
             let pilot = FakePilot(answer ?? { request, index in
                 Fixture.done(request, screen: index == 0 ? Screens.home : Screens.settings)
             })
@@ -99,7 +99,7 @@ struct AgentTests {
             self.engine = engine
             self.hands = hands
             agent = Agent(hands: hands) {
-                Agent.Setup(engine: engine, maxSteps: maxSteps, device: "Test iPhone", system: "iOS 27.0")
+                Agent.Setup(engine: engine, maxSteps: maxSteps, opensPlainly: opensPlainly, device: "Test iPhone", system: "iOS 27.0")
             }
             agent.began = { [unowned self] in began += 1 }
             agent.ended = { [unowned self] in endings.append($0) }
@@ -252,6 +252,63 @@ struct AgentTests {
         #expect(kit.endings == [.answered("Hello."), .answered("Still here.")])
         #expect(kit.engine.requests[1].turns.count == 3)
         #expect(kit.agent.entries.map(\.kind) == [.person, .reply, .person, .reply])
+    }
+
+    @Test func anAppIsOpenedWithoutTheModelWhenThatIsAllThatIsAsked() async {
+        let kit = Kit([.reply(.says("It has a search field."))], opensPlainly: true)
+        kit.agent.send("Hey mind, open Settings")
+        await kit.agent.finish()
+        #expect(kit.endings == [.answered("Settings is open.")])
+        #expect(kit.engine.requests.isEmpty)
+        #expect(kit.pilot.requests.map { $0.actions.map(\.kind) } == [[], [.openApp]])
+        #expect(kit.agent.entries.map(\.text) == ["Hey mind, open Settings", "Opening Settings", "Settings is open."])
+
+        // The model hears of it with the next thing that is asked.
+        kit.agent.send("What is on this page?")
+        await kit.agent.finish()
+        let turns = kit.engine.requests[0].turns
+        #expect(turns.count == 3)
+        guard case .person(let said, nil) = turns[0] else {
+            Issue.record("The first turn is not the person's, or carries a screen.")
+            return
+        }
+        #expect(said.hasPrefix("Hey mind, open Settings\n\n(It is "))
+        #expect(turns[1] == .model(text: "Settings is open.", calls: [], provider: nil))
+    }
+
+    @Test func whatIsSaidWhileAnAppOpensGoesToTheModel() async {
+        let kit = Kit([.reply(.says("General is open."))], opensPlainly: true)
+        kit.agent.send("Open Settings")
+        // Before the work has begun its first step.
+        kit.agent.send("and tap General")
+        await kit.agent.finish()
+        #expect(kit.endings == [.answered("General is open.")])
+        #expect(kit.engine.requests.count == 1)
+        guard case .person(let said, let screen) = kit.engine.requests[0].turns.last else {
+            Issue.record("The last turn is not the person's.")
+            return
+        }
+        #expect(said.contains("and tap General"))
+        #expect(screen?.text.contains("General") == true)
+    }
+
+    /// What an app is called can also be the name of something in the app in front, and an app may not be there.
+    @Test(arguments: ["a tab of that name", "settings of its own", "an app that does not open", "no Pilot"])
+    func theModelIsAskedWhenOpeningIsNotPlain(_ why: String) async {
+        let tab = Fixture.screen(app: "com.apple.podcasts", [Fixture.element("tab", "Music", x: 60, y: 780)])
+        let kit = Kit([.reply(.says("Asked."))], opensPlainly: true) { request, _ in
+            switch why {
+            case "no Pilot": throw PilotUnreachable(detail: "Could not connect to the server.")
+            case "an app that does not open" where !request.actions.isEmpty:
+                return PilotResponse(ok: false, error: "It may not be installed.", notes: [], held: nil, observation: Screens.home, ms: 1)
+            case "an app that does not open": return Fixture.done(request, screen: Screens.home)
+            default: return Fixture.done(request, screen: tab)
+            }
+        }
+        kit.agent.send(why == "settings of its own" ? "Open Settings" : "Open Music")
+        await kit.agent.finish()
+        #expect(kit.endings == [.answered("Asked.")])
+        #expect(kit.engine.requests.count == 1)
     }
 
     @Test func stoppingLeavesAConversationThatCanGoOn() async {

@@ -125,6 +125,7 @@ final class Hub {
                 ),
                 maxSteps: preferences.stepLimit,
                 siri: siri,
+                opensPlainly: true,
                 device: UIDevice.current.userInterfaceIdiom == .pad ? "an iPad" : "an iPhone",
                 system: "iOS " + UIDevice.current.systemVersion
             )

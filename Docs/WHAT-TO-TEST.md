@@ -38,6 +38,7 @@ Preferences
 
 With the Pilot installed from a Mac
 - Open mindPilot-Runner from the Home Screen: it shows an empty window, then mind. comes back. Setup and Preferences should say the Pilot is ready.
+- Ask "Open Maps": it opens at once, before any model could answer.
 - Ask "Open Calculator and add 2 and 3". Watch it work, and check the Live Activity on the Lock Screen.
 - Ask for a setting far down Settings without using search. It should scroll a screen at a time and stop on it.
 - Ask for something that deletes, such as a note you made for this: it must stop and ask first. With another app in front the question comes in the Dynamic Island, with Allow in red. Tap Don't Allow there: nothing is deleted, and mind. does not open.

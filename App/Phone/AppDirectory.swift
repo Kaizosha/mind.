@@ -116,6 +116,18 @@ enum AppDirectory {
         return nil
     }
 
+    /// A request that is only to have an app open. What it captures is what the app is called. A pattern is
+    /// never changed once it is made, though Swift cannot see that for itself.
+    nonisolated(unsafe) private static let opening = #/(?:please )?(?:open|launch)(?: up)?(?: the| my)? ([^,.;!?]+?)(?: app)?(?: please)?[.!]?/#
+
+    /// The app to open, when that is all the words ask for. Only an app's own name counts: "timer" is one
+    /// part of Clock, and what else a word may mean is for the model to make out. So is Home, which can be
+    /// the app or the Home Screen.
+    static func opened(by words: String) -> String? {
+        guard let asked = words.lowercased().trimmed.wholeMatch(of: opening)?.1 else { return nil }
+        return table.first { $0.name.lowercased() == asked && $0.name != "Home" && $0.name != "mind" }?.name
+    }
+
     /// The app that is the Home Screen. Whatever iOS itself puts up, such as a question about a permission, is its too.
     static let homeScreen = "com.apple.springboard"
 

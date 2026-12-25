@@ -45,6 +45,8 @@ final class Agent {
         /// How many times the model may be asked in one piece of work.
         var maxSteps = 40
         var siri = false
+        /// Whether a request that is only to open an app is carried out without the model.
+        var opensPlainly = false
         /// What to call the phone when telling the model about it.
         var device = "an iPhone"
         var system = "iOS"
@@ -312,6 +314,7 @@ final class Agent {
         phase = .thinking
 
         var said = record.isEmpty ? text : record + "\n\n" + text
+        var opening = made.opensPlainly ? AppDirectory.opened(by: Name.calls(text) ?? text) : nil
         var steps = 0
         conversation: while true {
             // A turn of the person's: what they said, and the screen as it is.
@@ -332,14 +335,43 @@ final class Agent {
                 if revived {
                     screen = try? await hands.look()
                 }
-                // With no Pilot the model can still talk. It is told why it has no hands.
-                screen = screen ?? ScreenView(text: Self.handless(), image: nil)
             }
             lap("look", since: looked)
+            let told = said + "\n\n" + Prompt.moment(device: deviceName, system: systemName)
+
+            if let app = opening, screen != nil, !hands.shows(app) {
+                // Nothing here is for a model to work out, so none is waited for or paid for.
+                opening = nil
+                let acted = Date()
+                let done = try? await hands.perform([ToolCall(id: "opening", name: "open_app", input: ["name": .string(app)])]) { [weak self] doing in
+                    self?.show(doing)
+                }
+                lap("phone", since: acted)
+                if Task.isCancelled {
+                    return .stopped
+                }
+                guard done?.outcomes.first?.failed == false else {
+                    // It did not open. What to do about that is for the model.
+                    continue conversation
+                }
+                let answer = app + " is open."
+                turns.append(.person(told, screen: nil))
+                turns.append(.model(text: answer, calls: [], provider: nil))
+                settle(answer)
+                if waiting.isEmpty {
+                    return .answered(answer)
+                }
+                said = waiting.joined(separator: "\n")
+                waiting = []
+                continue conversation
+            }
+            opening = nil
+
             if screen?.image != nil {
                 pictures += 1
             }
-            turns.append(.person(said + "\n\n" + Prompt.moment(device: deviceName, system: systemName), screen: screen))
+            // With no Pilot the model can still talk. It is told why it has no hands.
+            turns.append(.person(told, screen: screen ?? ScreenView(text: Self.handless(), image: nil)))
 
             var paused = false
             steps: while true {

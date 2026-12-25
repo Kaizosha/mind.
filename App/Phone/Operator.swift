@@ -123,6 +123,13 @@ final class Operator {
         allowed = []
     }
 
+    /// Whether the name of an app may stand for something in the app in front: a button or a tab that is
+    /// called the same, or settings of its own.
+    func shows(_ app: String) -> Bool {
+        guard let seen, seen.app != ownBundle, seen.app != AppDirectory.homeScreen else { return false }
+        return app == "Settings" || (seen.elements ?? []).contains { $0.label.localizedCaseInsensitiveContains(app) }
+    }
+
     /// Brings back the app that was being worked, when mind's own window has come in front of it.
     func returnToWork() async throws {
         guard isInFront(), let worked else { return }

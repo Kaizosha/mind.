@@ -362,6 +362,20 @@ struct DirectoryAndRiskTests {
         #expect(AppDirectory.name(for: "com.example.Widgets") == "Widgets")
     }
 
+    @Test func aRequestThatIsOnlyToOpenAnAppIsKnown() {
+        #expect(AppDirectory.opened(by: "Open Maps") == "Maps")
+        #expect(AppDirectory.opened(by: " please open up the Voice Memos app, please ") == nil)
+        #expect(AppDirectory.opened(by: "Please open up the voice memos app please.") == "Voice Memos")
+        #expect(AppDirectory.opened(by: "launch app store") == "App Store")
+        // Anything more, and anything it could mean besides, is for the model.
+        for words in [
+            "open Maps and find coffee", "open Maps, then Weather", "show me the weather", "go to Settings", "open timer",
+            "open Home", "open mind", "open", "open the app", "open com.apple.Maps", "don't open Maps", "Maps",
+        ] {
+            #expect(AppDirectory.opened(by: words) == nil, "\(words)")
+        }
+    }
+
     @Test func knowsWhichLabelsToAskAbout() {
         #expect(Risk.word(in: "Send") == "send")
         #expect(Risk.word(in: "Delete Account…") == "delete")

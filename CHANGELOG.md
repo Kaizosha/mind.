@@ -13,6 +13,7 @@
 - Search on Home keeps up with the typing, however much is kept. What is deleted while Home is still reading stays deleted.
 - A lost network no longer ends the work. mind. says it is waiting for the network and goes on when it is back, for up to a minute. An answer that broke off is asked for again, and what had come of it is taken back.
 - What had arrived of an answer when you stopped it, or said something more, is never acted on.
+- "Open Maps", and nothing more, is done at once. No model is waited for or paid for.
 - After a conversation closes, VoiceOver and Voice Control find what is on Home where it is. They looked some thirty points too low.
 - With no Pilot, mind. says how it is started in the build at hand. A build from TestFlight used to send you to Preferences for a button it does not have; now it says to open mindPilot-Runner from the Home Screen, and that a Mac puts it there.
 
