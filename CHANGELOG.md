@@ -14,6 +14,7 @@
 - A lost network no longer ends the work. mind. says it is waiting for the network and goes on when it is back, for up to a minute. An answer that broke off is asked for again, and what had come of it is taken back.
 - What had arrived of an answer when you stopped it, or said something more, is never acted on.
 - "Open Maps", and nothing more, is done at once. No model is waited for or paid for.
+- A conversation taken up again after more than an hour goes on from what was said in it. The old screens are not sent again, which is quicker and costs less.
 - After a conversation closes, VoiceOver and Voice Control find what is on Home where it is. They looked some thirty points too low.
 - With no Pilot, mind. says how it is started in the build at hand. A build from TestFlight used to send you to Preferences for a button it does not have; now it says to open mindPilot-Runner from the Home Screen, and that a Mac puts it there.
 

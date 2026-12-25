@@ -311,6 +311,49 @@ struct AgentTests {
         #expect(kit.engine.requests.count == 1)
     }
 
+    @Test func aConversationLeftForAnHourIsPutDownAndNotReadAgain() async {
+        var time = Date(timeIntervalSince1970: 1_800_000_000)
+        let looks = ScriptedEngine.Step.reply(.calls([Fixture.call("wait", ["seconds": 0])]))
+        let kit = Kit([looks, looks, looks, .reply(.says("Done.")), .reply(.says("Yes.")), .reply(.says("Again."))])
+        kit.agent.now = { time }
+        kit.agent.send("Look around")
+        await kit.agent.finish()
+        #expect(kit.engine.requests.count == 4)
+
+        time += 3590
+        kit.agent.send("Are you there?")
+        await kit.agent.finish()
+        #expect(kit.engine.requests[4].turns.count == 9)
+
+        time += 3610
+        kit.agent.send("And now?")
+        await kit.agent.finish()
+        #expect(kit.engine.requests[5].turns.count == 1)
+        guard case .person(let said, _) = kit.engine.requests[5].turns[0] else {
+            Issue.record("The turn is not the person's.")
+            return
+        }
+        // It is told what was said, as it is for a conversation taken up again from Home.
+        #expect(said.contains("They said: Look around"))
+        #expect(said.contains("You said: Yes."))
+    }
+
+    @Test func workThatWasStoppedIsNotPutDown() async {
+        var time = Date(timeIntervalSince1970: 1_800_000_000)
+        let looks = ScriptedEngine.Step.reply(.calls([Fixture.call("wait", ["seconds": 0])]))
+        let kit = Kit([looks, looks, looks, .hang, .reply(.says("Going on."))])
+        kit.agent.now = { time }
+        kit.agent.send("Do something long")
+        await Self.until { kit.engine.requests.count == 4 }
+        kit.agent.stop()
+        await kit.agent.finish()
+
+        time += 7200
+        kit.agent.send("Go on")
+        await kit.agent.finish()
+        #expect(kit.engine.requests[4].turns.count == 8)
+    }
+
     @Test func theJobIsKeptLongerForSomeoneWhoComesBackWithinTheHour() async {
         var time = Date(timeIntervalSince1970: 1_800_000_000)
         let kit = Kit([])

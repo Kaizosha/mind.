@@ -285,8 +285,11 @@ final class Agent {
     }
 
     private func run(_ text: String) async -> Ending {
-        // A conversation that has grown long is put down, so requests stay quick and inside what a provider takes.
-        if engine != nil, pictures > 60 || turns.count > 240 {
+        // A conversation that has grown long is put down, so requests stay quick and inside what a provider
+        // takes. So is one with pictures in it that ended more than an hour ago: no provider still has it, and
+        // reading it all again costs time and money for screens that are long gone.
+        let left = pictures > 3 && isSettled && now().timeIntervalSince(askedAt ?? now()) > 3600
+        if engine != nil, pictures > 60 || turns.count > 240 || left {
             engine = nil
             turns = []
             pictures = 0
@@ -475,6 +478,13 @@ final class Agent {
                 }
             }
         }
+    }
+
+    /// Whether the model had finished with the last thing asked. What was stopped or failed can still be
+    /// taken up where it was.
+    private var isSettled: Bool {
+        guard case .model(_, let calls, _) = turns.last else { return false }
+        return calls.isEmpty
     }
 
     /// Puts what the person has said meanwhile into the last thing the model was told, which it has not
