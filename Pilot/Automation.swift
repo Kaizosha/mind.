@@ -58,6 +58,7 @@ enum Automation {
         case .longPress:
             let point = try point(action.x, action.y)
             let seconds = min(max(action.duration ?? 0.8, 0.3), 10)
+            try lookFirst(action, at: point)
             try touch([(point, 0), (point, seconds)])
             return "Pressed \(describe(point)) for \(seconds) s."
         case .swipe:
@@ -76,6 +77,10 @@ enum Automation {
         case .type:
             guard let text = action.text, !text.isEmpty else {
                 throw PilotError("There is nothing to type.")
+            }
+            // Typed, a line break is the return key pressed, and nobody has looked at what that key says.
+            guard !text.contains(where: \.isNewline) else {
+                throw PilotError("A line break is a press of return. Ask for the key.")
             }
             try MDPilotPrivate.type(text, speed: typingSpeed)
             return "Typed \(text.count) characters."
@@ -160,7 +165,7 @@ enum Automation {
         }
     }
 
-    /// A careful tap does not land on a control that sends, spends or destroys.
+    /// A careful tap or press does not land on a control that sends, spends or destroys.
     private static func lookFirst(_ action: PilotAction, at point: CGPoint) throws {
         guard action.careful == true else { return }
         let start = Date()

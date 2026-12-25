@@ -115,13 +115,14 @@ final class Hub {
         let siri = true
         #endif
         let hands = Operator(pilot: client)
+        // Read at every step, and not once for each request: turned on in the middle of work, it holds at once.
+        hands.asksFirst = { preferences.confirms }
         agent = Agent(hands: hands) {
             Agent.Setup(
                 engine: try preferences.engine(),
                 hands: Operator.Options(
                     pictures: preferences.pictures,
-                    scale: preferences.sharpPictures ? 2 : 1,
-                    confirms: preferences.confirms
+                    scale: preferences.sharpPictures ? 2 : 1
                 ),
                 maxSteps: preferences.stepLimit,
                 siri: siri,

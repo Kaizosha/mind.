@@ -25,7 +25,7 @@ struct OperatorTests {
         }
         let asked = Asked(answers)
         let worker = Operator(pilot: pilot, ownBundle: "org.kaizosha.mind")
-        worker.options.confirms = confirms
+        worker.asksFirst = { confirms }
         worker.ask = { approval in asked.answer(approval) }
         // With a Live Activity up, the person is asked where they are.
         worker.asksInPlace = { inPlace }
@@ -142,10 +142,10 @@ struct OperatorTests {
         #expect(first.screen != nil)
         // Shown the screen as it is, the model is taken at its word the next time,
         _ = try await worker.perform([Fixture.call("tap", ["x": 200, "y": 300])])
-        #expect(pilot.requests[2].actions == [.tap(200, 300)])
+        #expect(pilot.requests[2].actions == [PilotAction.tap(200, 300).carefully])
         // and only that once.
         _ = try await worker.perform([Fixture.call("tap", ["x": 200, "y": 300])])
-        #expect(pilot.requests[3].actions == [PilotAction.tap(200, 300).aiming])
+        #expect(pilot.requests[3].actions == [PilotAction.tap(200, 300).aiming.carefully])
     }
 
     @Test func stepsBeforeTheChangeStayDoneAndTheRestIsAllOrNothing() async throws {
@@ -221,8 +221,8 @@ struct OperatorTests {
         #expect(try await worker.perform([broken]).outcomes[0].text.hasPrefix("The input for tap was not valid JSON"))
     }
 
-    @Test func asksBeforeSendingAndRemembersTheAnswer() async throws {
-        let (worker, pilot, asked) = try await Self.ready(inFront: false, answers: [true]) { request, _ in Fixture.done(request, screen: chat) }
+    @Test func asksBeforeSendingAndAgainBeforeTheNext() async throws {
+        let (worker, pilot, asked) = try await Self.ready(inFront: false, answers: [true, false]) { request, _ in Fixture.done(request, screen: chat) }
         let first = try await worker.perform([Fixture.call("tap", ["element": 2], id: "send")])
         #expect(asked.questions.map(\.action) == ["Tap “Send”"])
         #expect(asked.questions[0].app == "Messages")
@@ -233,32 +233,143 @@ struct OperatorTests {
         #expect(pilot.requests[2].actions[0].text == "com.apple.MobileSMS")
         #expect(pilot.requests[4].actions[0] == PilotAction.tap(370, 700).aiming)
 
-        let second = try await worker.perform([Fixture.call("tap", ["element": 2])])
-        #expect(asked.questions.count == 1)
-        #expect(!second.outcomes[0].failed)
-
-        // A new task forgets it.
-        worker.startTask()
-        asked.queue([false])
-        let third = try await worker.perform([Fixture.call("tap", ["element": 2], id: "again"), Fixture.call("wait", ["seconds": 0], id: "after")])
+        // The answer was for that one message. The next to be sent is asked about like the first.
+        let second = try await worker.perform([Fixture.call("tap", ["element": 2], id: "again"), Fixture.call("wait", ["seconds": 0], id: "after")])
         #expect(asked.questions.count == 2)
-        #expect(third.outcomes.map(\.failed) == [true, true])
-        #expect(third.outcomes[0].text.hasPrefix("The person said no to this."))
-        #expect(third.outcomes[1].text == "Not done: the person said no to the step before it.")
+        #expect(second.outcomes.map(\.failed) == [true, true])
+        #expect(second.outcomes[0].text.hasPrefix("The person said no to this."))
+        #expect(second.outcomes[1].text == "Not done: the person said no to the step before it.")
     }
 
-    /// The person allowed Send. A step before it can bring something else under the finger, and that is asked about.
-    @Test(arguments: [("Send", 1), ("Pay Now", 2)])
-    func whatWasAllowedIsLookedAtAgainAfterAnotherStep(underTheFinger: String, questions: Int) async throws {
-        let (worker, pilot, asked) = try await Self.ready(answers: [true, true]) { request, _ in
-            guard request.actions.count == 2 else { return Fixture.done(request, screen: chat) }
-            return PilotResponse(ok: false, error: "tap: not pressed.", notes: ["Tapped."], held: underTheFinger, observation: pay, ms: 1)
+    @Test func twoSendsInOneReplyAreTwoQuestions() async throws {
+        let (worker, pilot, asked) = try await Self.ready(inPlace: true, answers: [true, true]) { request, _ in Fixture.done(request, screen: chat) }
+        let result = try await worker.perform([Fixture.call("tap", ["labels": ["Send", "Send"]], id: "both")])
+        #expect(asked.questions.count == 2)
+        #expect(result.outcomes.map(\.failed) == [false])
+        #expect(pilot.requests.filter { $0.actions.first?.kind == .tap }.count == 2)
+    }
+
+    /// A phone whose chat loses its Send button while the person is asked, until the flag is set.
+    static func losing(answers: [Bool]) async throws -> (Operator, FakePilot, Asked, Flag) {
+        let back = Flag()
+        let (worker, pilot, asked) = try await Self.ready(inPlace: true, answers: answers) { request, _ in
+            Fixture.done(request, screen: back.value ? chat : gone)
+        }
+        return (worker, pilot, asked, back)
+    }
+
+    @Test func whatWasAllowedAndHadGoneIsNotAskedAboutTwice() async throws {
+        let (worker, pilot, asked, back) = try await Self.losing(answers: [true, true])
+        let lost = try await worker.perform([Fixture.call("tap", ["element": 2], id: "send")])
+        #expect(lost.outcomes[0].failed)
+        #expect(asked.questions.count == 1)
+        // Brought back, it is tapped on that same answer,
+        back.set(true)
+        _ = try await worker.look()
+        let done = try await worker.perform([Fixture.call("tap", ["element": 2], id: "send")])
+        #expect(done.outcomes.map(\.failed) == [false])
+        #expect(asked.questions.count == 1)
+        #expect(pilot.requests.last?.actions == [PilotAction.tap(370, 700).aiming])
+        // which was for the one step: the Send after it is asked about.
+        _ = try await worker.perform([Fixture.call("tap", ["element": 2], id: "more")])
+        #expect(asked.questions.count == 2)
+    }
+
+    @Test func aNewTaskForgetsWhatWasAllowed() async throws {
+        let (worker, _, asked, back) = try await Self.losing(answers: [true, false])
+        _ = try await worker.perform([Fixture.call("tap", ["element": 2])])
+        worker.startTask()
+        back.set(true)
+        _ = try await worker.look()
+        let again = try await worker.perform([Fixture.call("tap", ["element": 2])])
+        #expect(asked.questions.count == 2)
+        #expect(again.outcomes[0].text.hasPrefix("The person said no to this."))
+    }
+
+    @Test func whatWasAllowedInOneAppIsNotAllowedInAnother() async throws {
+        let mail = Fixture.screen(app: "com.apple.mobilemail", [Fixture.element("button", "Send", x: 370, y: 700, width: 40, height: 40)])
+        let moved = Flag()
+        let (worker, _, asked) = try await Self.ready(inPlace: true, answers: [true, false]) { request, _ in
+            Fixture.done(request, screen: moved.value ? mail : gone)
         }
         _ = try await worker.perform([Fixture.call("tap", ["element": 2])])
+        moved.set(true)
+        _ = try await worker.look()
+        _ = try await worker.perform([Fixture.call("tap", ["element": 1])])
+        #expect(asked.questions.map(\.question) == ["Tap “Send” in Messages", "Tap “Send” in Mail"])
+    }
+
+    /// The person allowed Send, and it had gone. Tried again after another step, it is looked at first, and
+    /// something else that has come under the finger is asked about.
+    @Test(arguments: [("Send", 1), ("Pay Now", 2)])
+    func whatWasAllowedIsLookedAtAgainAfterAnotherStep(underTheFinger: String, questions: Int) async throws {
+        let back = Flag()
+        let (worker, pilot, asked) = try await Self.ready(inPlace: true, answers: [true, true]) { request, _ in
+            if request.actions.count == 2 {
+                return PilotResponse(ok: false, error: "tap: not pressed.", notes: ["Tapped."], held: underTheFinger, observation: pay, ms: 1)
+            }
+            return Fixture.done(request, screen: back.value ? chat : gone)
+        }
+        _ = try await worker.perform([Fixture.call("tap", ["element": 2])])
+        back.set(true)
+        _ = try await worker.look()
         _ = try await worker.perform([Fixture.call("tap", ["element": 1]), Fixture.call("tap", ["element": 2])])
         let together = pilot.requests.first { $0.actions.count == 2 }
         #expect(together?.actions.map(\.careful) == [nil, true])
         #expect(asked.questions.count == questions)
+    }
+
+    @Test func askingTurnedOnInTheMiddleOfWorkHoldsFromTheNextStep() async throws {
+        let (worker, _, asked) = try await Self.ready(inPlace: true, answers: [true]) { request, _ in Fixture.done(request, screen: chat) }
+        let asks = Flag()
+        worker.asksFirst = { asks.value }
+        worker.startTask()
+        _ = try await worker.perform([Fixture.call("tap", ["element": 2])])
+        #expect(asked.questions.isEmpty)
+        // Turned on in Preferences while the same piece of work goes on.
+        asks.set(true)
+        _ = try await worker.perform([Fixture.call("tap", ["element": 2])])
+        #expect(asked.questions.count == 1)
+    }
+
+    @Test func aTapAtAPlaceIsLookedAtFirst() async throws {
+        let (worker, pilot, _) = try await Self.ready { request, _ in Fixture.done(request, screen: chat) }
+        // The keyboard's own keys are in no list, so a place on it could be its Send.
+        _ = try await worker.perform([Fixture.call("tap", ["x": 360, "y": 760])])
+        #expect(pilot.requests[1].actions.map(\.careful) == [true])
+        // An item of the list is vouched for by the list, and so is a long press on one.
+        _ = try await worker.perform([Fixture.call("tap", ["element": 1])])
+        _ = try await worker.perform([Fixture.call("tap", ["element": 1, "hold": 0.8])])
+        #expect(pilot.requests.suffix(2).map { $0.actions.map(\.careful) } == [[nil], [nil]])
+        // After another step a long press is looked at like a tap.
+        _ = try await worker.perform([Fixture.call("tap", ["element": 3]), Fixture.call("tap", ["element": 1, "hold": 0.8])])
+        #expect(pilot.requests.last?.actions.map(\.careful) == [nil, true])
+    }
+
+    @Test func aLineBreakTypedIsAPressOfReturnThatIsLookedAt() async throws {
+        let (worker, pilot, asked) = try await Self.ready { request, _ in Fixture.done(request, screen: chat) }
+        let result = try await worker.perform([Fixture.call("type", ["text": "one\ntwo\nthree"], id: "lines")])
+        let actions = pilot.requests[1].actions
+        #expect(actions == [.type("one"), .key("return"), .type("two"), PilotAction.key("return").carefully, .type("three")])
+        // The first press is vouched for by the keyboard the model saw. What the key says after it is not known.
+        #expect(asked.questions.isEmpty)
+        #expect(result.outcomes.map(\.text) == [#"Typed "one" and pressed return. Typed "two" and pressed return. Typed "three"."#])
+    }
+
+    @Test func whereReturnSendsEachLineIsAskedAbout() async throws {
+        let sending = Fixture.screen(keyboard: true, returnKey: "Send", [Fixture.element("field", "Message", x: 180, y: 700, width: 300, focused: true)])
+        let pilot = FakePilot { request, _ in Fixture.done(request, screen: sending) }
+        let asked = Asked([true, false])
+        let worker = Operator(pilot: pilot, ownBundle: "org.kaizosha.mind")
+        worker.ask = { approval in asked.answer(approval) }
+        worker.asksInPlace = { true }
+        worker.isInFront = { false }
+        _ = try await worker.look()
+        let result = try await worker.perform([Fixture.call("type", ["text": "one\ntwo", "enter": true], id: "lines")])
+        // The first line went out on the first answer. The second is not typed.
+        #expect(asked.questions.map(\.action) == ["Press “Send” on the keyboard", "Press “Send” on the keyboard"])
+        #expect(pilot.requests.flatMap(\.actions).filter { $0.kind == .type }.map(\.text) == ["one"])
+        #expect(result.outcomes.map(\.failed) == [true])
     }
 
     @Test func whatRanBeforeTheQuestionStillRan() async throws {
@@ -293,6 +404,22 @@ struct OperatorTests {
         #expect(pilot.requests[1].actions[1].careful == true)
         // Allowed, it goes ahead unchecked, at the button's own middle.
         #expect(pilot.requests.last?.actions.first == PilotAction.tap(370, 700).aiming)
+    }
+
+    /// What the Pilot found under the finger and the person allowed is allowed that once. When it holds a
+    /// tap over a button of the same name again, the person is asked again.
+    @Test func whatThePilotHeldIsAskedAboutEachTime() async throws {
+        let (worker, pilot, asked) = try await Self.ready(inPlace: true, answers: [true, true]) { request, _ in
+            if request.actions.first?.careful == true {
+                return PilotResponse(ok: false, error: "tap: not pressed.", notes: [], held: "Send", observation: chat, ms: 1)
+            }
+            return Fixture.done(request, screen: chat)
+        }
+        _ = try await worker.perform([Fixture.call("tap", ["x": 200, "y": 400])])
+        _ = try await worker.perform([Fixture.call("tap", ["x": 200, "y": 400])])
+        #expect(asked.questions.map(\.action) == ["Tap “Send”", "Tap “Send”"])
+        // Each was held, the screen was read again once the person had answered, and then it went ahead.
+        #expect(pilot.requests.dropFirst().map { $0.actions.map(\.careful) } == [[true], [], [nil], [true], [], [nil]])
     }
 
     @Test func aHeldReturnKeyDoesNotTypeTheTextTwice() async throws {
@@ -509,11 +636,14 @@ struct OperatorTests {
         worker.options.scale = 2
         worker.options.pictures = false
         _ = try await worker.perform([Fixture.call("tap", ["x": 360, "y": 1400])])
-        #expect(pilot.requests[1].actions == [PilotAction.tap(180, 700).aiming])
+        #expect(pilot.requests[1].actions == [PilotAction.tap(180, 700).aiming.carefully])
         #expect(pilot.requests[1].observe?.imageScale == 2)
         #expect(pilot.requests[1].observe?.screenshot == false)
     }
 }
+
+/// The conversation with nothing left in it to send.
+private let gone = Fixture.screen([Fixture.element("button", "Back", x: 30, y: 80)])
 
 /// A checkout, with the button the Pilot held under the finger.
 private let pay = Fixture.screen(app: "com.apple.MobileSMS", [

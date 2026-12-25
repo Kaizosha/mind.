@@ -160,6 +160,31 @@ struct PlannerTests {
         #expect(try Self.plan("tap", ["x": 371, "y": 699]).risk == "Tap “Send”")
         // Words that only sit there are not a control.
         #expect(try Self.plan("tap", ["element": 5]).risk == nil)
+        // A place the model gave is not an item of the list, whatever the list has there.
+        #expect(try Self.plan("tap", ["element": 3]).listed)
+        #expect(try !Self.plan("tap", ["x": 371, "y": 699]).listed)
+    }
+
+    @Test func wordsOverAButtonDoNotHideIt() throws {
+        let screen = Fixture.screen([
+            Fixture.element("button", "Delete", x: 200, y: 400, width: 200, height: 60),
+            Fixture.element("text", "3", x: 200, y: 400, width: 20, height: 20),
+            Fixture.element("button", "Edit", x: 200, y: 600, width: 200, height: 60),
+            Fixture.element("text", "Send", x: 200, y: 600, width: 40, height: 20),
+            Fixture.element("cell", "Delete Account", x: 200, y: 200, width: 400, height: 60),
+            Fixture.element("button", "More Info", x: 370, y: 200, width: 30, height: 30),
+        ])
+        let things = screen.elements ?? []
+        // The count drawn on the button is the smallest thing there, and the button is what is pressed.
+        #expect(Risk.held(atX: 200, y: 400, among: things) == "Delete")
+        #expect(try Self.plan("tap", ["element": 2], screen: screen).risk == "Tap “Delete”")
+        #expect(try Self.plan("tap", ["x": 205, "y": 395], screen: screen).risk == "Tap “Delete”")
+        // Words that say Send over a button that does not are still only words.
+        #expect(Risk.held(atX: 200, y: 600, among: things) == nil)
+        // A control inside another takes the touch itself.
+        #expect(Risk.held(atX: 370, y: 200, among: things) == nil)
+        #expect(Risk.held(atX: 100, y: 200, among: things) == "Delete Account")
+        #expect(Risk.held(atX: 20, y: 760, among: things) == nil)
     }
 
     @Test func saysWhenTheTargetIsDisabled() throws {
@@ -206,6 +231,27 @@ struct PlannerTests {
         let search = Fixture.screen(keyboard: true, returnKey: "Search", [])
         #expect(try Self.plan("press", ["key": "return"], screen: search).risk == nil)
         #expect(throws: ToolFailure("type needs text.")) { try Self.plan("type", ["text": ""]) }
+    }
+
+    @Test func aLineBreakIsAPressOfReturn() throws {
+        let parts = Planner.parts(of: Fixture.call("type", ["text": "Milk\nEggs\n\nBread", "enter": true], id: "list"))
+        #expect(parts.map(\.id) == ["list", "list", "list", "list"])
+        let plans = try parts.map { try Planner.plan($0, on: Self.screen, scale: 1) }
+        #expect(plans.map(\.actions) == [[.type("Milk"), .key("return")], [.type("Eggs"), .key("return")], [.key("return")], [.type("Bread"), .key("return")]])
+        // Where return sends, each press is a step that is asked about.
+        let chat = Fixture.screen(keyboard: true, returnKey: "Send", [])
+        #expect(try parts.map { try Planner.plan($0, on: chat, scale: 1).risk } == Array(repeating: "Press “Send” on the keyboard", count: 4))
+        // Without enter the last line is only typed, and a break written as two characters is one.
+        #expect(Planner.parts(of: Fixture.call("type", ["text": "a\r\nb"])).map(\.input) == [["text": "a", "enter": true], ["text": "b", "enter": false]])
+        #expect(Planner.parts(of: Fixture.call("type", ["text": "a\n"])).map(\.input) == [["text": "a", "enter": true]])
+        // Return several times is that many presses, and other keys are not.
+        #expect(Planner.parts(of: Fixture.call("press", ["key": "return", "times": 3])).map(\.input) == [["key": "return"], ["key": "return"], ["key": "return"]])
+        #expect(Planner.parts(of: Fixture.call("press", ["key": "delete", "times": 3])).count == 1)
+        // The planner itself types no break and presses return once: more than a call may stand for comes back.
+        #expect(throws: ToolFailure.self) { try Self.plan("type", ["text": "a\nb"]) }
+        #expect(throws: ToolFailure.self) { try Self.plan("press", ["key": "return", "times": 3]) }
+        let long = String(repeating: "x\n", count: Planner.longestRun + 1)
+        #expect(Planner.parts(of: Fixture.call("type", ["text": .string(long)])).count == 1)
     }
 
     @Test func pressesKeysAndButtons() throws {
@@ -276,6 +322,13 @@ struct PlannerTests {
         #expect(try Self.plan("open_url", ["url": "example.com/a b"]).actions == [.openURL("https://example.com/a%20b")])
         #expect(try Self.plan("open_url", ["url": "maps://?q=coffee"]).risk == nil)
         #expect(try Self.plan("open_url", ["url": "tel:+15551234"]).risk == "Call +15551234")
+        // Shortcuts runs a shortcut at once, whatever it does. Opening one to look at it runs nothing.
+        #expect(try Self.plan("open_url", ["url": "shortcuts://run-shortcut?name=Morning Report"]).risk == "Run the shortcut “Morning Report”")
+        #expect(try Self.plan("open_url", ["url": "Shortcuts://x-callback-url/run-shortcut?name=Tidy&input=text"]).risk == "Run the shortcut “Tidy”")
+        #expect(try Self.plan("open_url", ["url": "shortcuts://run-shortcut?id=1234"]).risk == "Run a shortcut")
+        #expect(try Self.plan("open_url", ["url": "shortcuts://run-shortcut?name=Delete Old Photos"]).riskLabel.map(Risk.weight(of:)) == .destroys)
+        #expect(try Self.plan("open_url", ["url": "shortcuts://open-shortcut?name=Tidy"]).risk == nil)
+        #expect(try Self.plan("open_url", ["url": "shortcuts://"]).risk == nil)
     }
 
     @Test func waitsAndAsksSiri() throws {
@@ -283,6 +336,31 @@ struct PlannerTests {
         #expect(try Self.plan("wait", ["seconds": 0]).done == "Read the screen.")
         #expect(try Self.plan("siri", ["request": "Set a timer for five minutes"]).risk == nil)
         #expect(try Self.plan("siri", ["request": "Send a message to Sam"]).risk != nil)
+        #expect(try Self.plan("siri", ["request": "Text Ana that I am late"]).risk == "Ask Siri: “Text Ana that I am late”")
+    }
+
+    /// Siri acts on these with no button for anyone to look at, or nobody can tell what it will make of them.
+    @Test(arguments: [
+        "Text Ana that I am late", "Tell Ana I am on my way", "Message Sam hello", "Call mom", "FaceTime Ana",
+        "Email the report to Ben", "Pay Ana twenty dollars", "Get me a ride to the airport", "Unlock the front door",
+        "Open the garage", "Run my morning shortcut", "Good morning", "Start a FaceTime with Ana",
+        "Set a timer and text Ana that I am late", "Show my calendar and start texting Ana", "Delete my alarms",
+        "Cancel my three o'clock meeting", "Turn off Find My", "Please text Ana", "Hey Siri, share my location with Ana",
+        "Play my messages and reply yes", "Add Ana to the booking", "",
+    ])
+    func whatSiriActsOnWaitsForThePerson(request: String) {
+        #expect(Risk.siriWaits(request), "\(request)")
+    }
+
+    /// What Siri is offered for, said the way it is usually said.
+    @Test(arguments: [
+        "Set a timer for five minutes", "Set an alarm for 7 am", "Turn on the flashlight", "Turn off Wi-Fi",
+        "Turn on Do Not Disturb", "Switch to dark mode", "Play some jazz", "Pause", "Skip this song",
+        "Remind me to water the plants at six", "Add milk to my shopping list", "Stop the timer", "Wake me up at seven",
+        "Please set a timer for ten minutes", "Hey Siri, turn on Bluetooth", "Lower the volume", "Open Camera",
+    ])
+    func whatSiriIsOfferedForGoesAhead(request: String) {
+        #expect(!Risk.siriWaits(request), "\(request)")
     }
 }
 
@@ -400,6 +478,11 @@ struct DirectoryAndRiskTests {
         #expect(Risk.word(in: "Place Order") == "place order")
         #expect(Risk.word(in: "Sign Out") == "sign out")
         #expect(Risk.word(in: "Pay $4.99") == "pay")
+        // A word between that changes nothing: this is what the button of a large shop says.
+        #expect(Risk.word(in: "Place your order") == "place order")
+        #expect(Risk.word(in: "Complete Order") == "complete order")
+        #expect(Risk.word(in: "Empty the Trash") == "empty trash")
+        #expect(Risk.word(in: "Your orders") == nil)
         // Part of a longer word is not the word.
         #expect(Risk.word(in: "Sender") == nil)
         #expect(Risk.word(in: "Payments") == nil)
@@ -421,6 +504,8 @@ struct DirectoryAndRiskTests {
         #expect(Risk.weight(of: "Call") == .sends)
         #expect(Risk.weight(of: "Pay $4.99") == .spends)
         #expect(Risk.weight(of: "Place Order") == .spends)
+        #expect(Risk.weight(of: "Place your order") == .spends)
+        #expect(Risk.weight(of: "Complete order") == .spends)
         #expect(Risk.weight(of: "Subscribe") == .spends)
         #expect(Risk.weight(of: "Delete Contact") == .destroys)
         #expect(Risk.weight(of: "Sign Out") == .destroys)

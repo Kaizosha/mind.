@@ -4,7 +4,7 @@ Every source and test file was read in full, against a list of what machines lik
 
 No code was changed for this. When something here is done, take its line out, and when nothing is left, delete the file.
 
-**835 lines can go**, each counted once: 768 of the 24,595 of code and scripts, and 67 of documents. 46 bugs were found on the way, and one more that is not proved. The last section is a different list: what would make mind. quicker or cheaper and waits for a trial.
+**835 lines can go**, each counted once: 768 of the 24,595 of code and scripts, and 67 of documents. 46 bugs were found on the way, and one more that is not proved. The first nine let a step that sends, pays or deletes through with nobody asked. Those are mended, so the list begins at 10. The last section is a different list: what would make mind. quicker or cheaper and waits for a trial.
 
 | What it is | Places | Lines | Of these at medium risk |
 |---|---|---|---|
@@ -40,18 +40,6 @@ Low risk: nothing anyone sees changes, and the checks cover it. Medium: it touch
 ## Bugs
 
 The worst come first. The word at the end is the risk of mending it.
-
-### It does something nobody allowed
-
-1. **“Place your order” is pressed without asking.** It is what Amazon’s button says, and no risk word matches it. Add it, and “complete order”, to `phrases` and `spending`. `Shared/Pilot/Risk.swift:12`. Low.
-2. **One Allow covers every later button of the same name.** For “Text Ana and Ben that I am late” it asks about Send once, and Ben’s goes out unasked. Spend an answer once its step is done. A test expects today’s way, so this one is a decision. `App/Phone/Operator.swift:86`. Medium.
-3. **A line break in text that is typed presses Return, which may be Send.** Split the text at its breaks into typing and Return, which is asked about already. `App/Phone/Toolbox.swift:194`, `Pilot/Automation.swift:76`. Medium.
-4. **A tap by place on the keyboard’s Send is not looked at first.** Vouch only for a tap that is aimed at something on the list. It costs one look for each tap by place. `App/Phone/Operator.swift:435`. Low.
-5. **“Text Ana that I am late” goes to Siri without asking.** What Siri is asked needs risk words of its own: text, message, email, FaceTime and the like. `App/Phone/Toolbox.swift:337`. Low.
-6. **A long press is never looked at first.** The app relies on the Pilot for it. Call `lookFirst` there as a tap does. `Pilot/Automation.swift:58`, `App/Phone/Toolbox.swift:540`. Low.
-7. **`shortcuts://run-shortcut` runs without asking, whatever the shortcut does.** Give the scheme a risk of its own. `App/Phone/Toolbox.swift:322`. Low.
-8. **Text or a picture behind a Delete button hides it from the look before a tap.** Hold when anything under the finger is risky, and not only the smallest thing. `Pilot/Observer.swift:475`. Medium.
-9. **Ask Before Risky Taps, turned on in the middle of work, holds only from the next request.** Have the Operator read the choice as it is now. `App/Interface/Pages/CarePage.swift:21`. Low.
 
 ### It goes on after Stop, or tells what was not so
 

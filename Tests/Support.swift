@@ -110,4 +110,11 @@ extension PilotAction {
         copy.aimed = true
         return copy
     }
+
+    /// The same action, to be looked at by the Pilot before it lands.
+    var carefully: PilotAction {
+        var copy = self
+        copy.careful = true
+        return copy
+    }
 }

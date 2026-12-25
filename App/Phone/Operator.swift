@@ -35,8 +35,6 @@ final class Operator {
         var maxElements = 110
         /// The longest to wait for the screen to stop moving after an action.
         var settleMaxMs = 1500
-        /// Ask the person before a step that sends, spends or destroys.
-        var confirms = true
     }
 
     struct Performance: Sendable, Equatable {
@@ -50,6 +48,9 @@ final class Operator {
     var options = Options()
     /// Asks the person whether a step may go ahead.
     var ask: @MainActor (Approval) async -> Bool = { _ in false }
+    /// Whether the person wants to be asked before a step that sends, spends or destroys, as they have it
+    /// now. It is read at every step, so that turned on in the middle of work it holds from the next one.
+    var asksFirst: @MainActor () -> Bool = { true }
     /// Whether mind's own window is what the phone is showing.
     var isInFront: @MainActor () -> Bool = { UIApplication.shared.applicationState == .active }
     /// Whether the person can be asked where they are, in the Live Activity, with mind left behind.
@@ -83,8 +84,20 @@ final class Operator {
     private var askedOver: String?
     /// Until when a question's showing in the Live Activity may still stand over the top of the screen.
     private var coveredUntil: ContinuousClock.Instant?
-    /// The labels the person has allowed in this task, in lowercase.
-    private var allowed: Set<String> = []
+    /// A step the person said yes to: the label of what is pressed, in lowercase, and the app it is in.
+    private struct Allowance: Hashable {
+        var app: String
+        var label: String
+    }
+
+    /// What the person allowed in this task that could not be done then: it had gone from the screen by the
+    /// time they answered, or the screen had moved. Each is good for that one step, so that they are not
+    /// asked about it twice, and is spent when the step is tried again.
+    private var allowed: Set<Allowance> = []
+
+    private func allowance(for label: String) -> Allowance {
+        Allowance(app: seen?.app ?? "", label: label.lowercased())
+    }
 
     init(pilot: any PilotControlling, ownBundle: String = Bundle.main.bundleIdentifier ?? "org.kaizosha.mind") {
         self.pilot = pilot
@@ -185,6 +198,8 @@ final class Operator {
         var call: ToolCall
         var plan: Plan?
         var failure = ""
+        /// The answer it goes ahead on, when it is a step the person was asked about.
+        var allowance: Allowance?
     }
 
     /// Runs the calls of one reply in order and gives a result for each. It throws only when the Pilot cannot
@@ -225,10 +240,18 @@ final class Operator {
             outcomes.append(ToolOutcome(id: item.call.id, name: item.call.name, text: text, failed: failed))
         }
 
+        /// What was allowed and then not tried stays allowed, for when the model comes back to it.
+        func keep(_ item: Item) {
+            if let allowance = item.allowance {
+                allowed.insert(allowance)
+            }
+        }
+
         func halt(_ reason: String, skipping rest: [Item]) {
             halted = reason
             for item in rest {
                 record(item, "Not done: \(reason)", failed: true)
+                keep(item)
             }
         }
 
@@ -251,6 +274,7 @@ final class Operator {
                 }
                 guard size > 0 else {
                     record(first, "mind's own window is in front and cannot be worked. Open the app you need with open_app or open_url, or press home, then go on.", failed: true)
+                    keep(first)
                     halt("an earlier step failed.", skipping: Array(queue.dropFirst()))
                     return false
                 }
@@ -307,20 +331,26 @@ final class Operator {
                     guard found else {
                         insists = true
                         record(stuck, Self.shifted, failed: true)
+                        keep(stuck)
                         halt("the screen changed, so it has to be looked at again.", skipping: Array(queue.dropFirst()))
                         return false
                     }
                     queue = again
                     continue
                 }
-                guard let held = response.held, options.confirms else {
+                guard let held = response.held else {
                     record(stuck, response.error ?? "The step failed.", failed: true)
                     halt("an earlier step failed.", skipping: Array(queue.dropFirst()))
                     return false
                 }
                 // What this step had already done is not done twice.
                 stuckPlan.actions.removeFirst(min(ran, stuckPlan.actions.count - 1))
-                var approved = allowed.contains(held.lowercased())
+                let met = allowance(for: held)
+                // Asking may have been turned off since this was sent to be looked at. Otherwise an answer is
+                // good for one step: this one's, when it was given for this very control and the control
+                // could not be pressed then.
+                let asks = asksFirst()
+                var approved = !asks || stuck.allowance == met || allowed.remove(met) != nil
                 var left = false
                 if !approved {
                     let pressing = stuckPlan.actions[0].kind == .key
@@ -331,7 +361,11 @@ final class Operator {
                     halt("the person said no to the step before it.", skipping: Array(queue.dropFirst()))
                     return false
                 }
-                allowed.insert(held.lowercased())
+                if let other = stuck.allowance, other != met {
+                    // It had leave for something else, which is not what it met. That is still to be done.
+                    allowed.insert(other)
+                }
+                queue[0].allowance = asks ? met : nil
                 // Allowed, it goes ahead without being looked at again.
                 stuckPlan.actions[0].careful = nil
                 if left {
@@ -340,6 +374,7 @@ final class Operator {
                         stuckPlan = aimed
                     case .lost(let why):
                         record(stuck, why, failed: true)
+                        keep(queue[0])
                         halt("the screen changed while the person was asked.", skipping: Array(queue.dropFirst()))
                         return false
                     }
@@ -414,38 +449,50 @@ final class Operator {
                 }
                 continue
             }
-            if options.confirms {
-                if let risk = plan.risk, let label = plan.riskLabel, !allowed.contains(label.lowercased()) {
-                    guard try await flush() else {
-                        record(item, "Not done: \(halted ?? "an earlier step failed.")", failed: true)
-                        continue
-                    }
-                    let (approved, left) = try await confirm(risk, label: label, for: plan.actions)
-                    guard approved else {
-                        record(item, Self.refusal, failed: true)
-                        halted = "the person said no to the step before it."
-                        continue
-                    }
-                    allowed.insert(label.lowercased())
-                    if left, plan.touches {
-                        switch try await aimAgain(plan, label: plan.aim?.label ?? label) {
-                        case .ready(let aimed):
-                            plan = aimed
-                        case .lost(let why):
-                            record(item, why, failed: true)
-                            halted = "the screen changed while the person was asked."
+            if asksFirst() {
+                // Whether the person has just said yes to this very step.
+                var answered = false
+                if let risk = plan.risk, let label = plan.riskLabel {
+                    // An answer is good for one step, so a second Send is asked about like the first. The one
+                    // answer that is still good is for a step that was allowed and could not be done then.
+                    if allowed.remove(allowance(for: label)) == nil {
+                        guard try await flush() else {
+                            record(item, "Not done: \(halted ?? "an earlier step failed.")", failed: true)
                             continue
                         }
+                        let (approved, left) = try await confirm(risk, label: label, for: plan.actions)
+                        guard approved else {
+                            record(item, Self.refusal, failed: true)
+                            halted = "the person said no to the step before it."
+                            continue
+                        }
+                        item.allowance = allowance(for: label)
+                        if left, plan.touches {
+                            switch try await aimAgain(plan, label: plan.aim?.label ?? label) {
+                            case .ready(let aimed):
+                                plan = aimed
+                            case .lost(let why):
+                                record(item, why, failed: true)
+                                keep(item)
+                                halted = "the screen changed while the person was asked."
+                                continue
+                            }
+                        }
+                        answered = true
+                    } else {
+                        item.allowance = allowance(for: label)
                     }
-                } else {
-                    // A tap the model aimed at a screen it has just seen is vouched for by that screen. One that
-                    // follows other steps is not, so the Pilot looks under the finger before it lands. That goes
-                    // for a step the person has allowed already too: they allowed the button by that name, and not
-                    // whatever has come to stand where it was. A key pressed straight after another is on the same
-                    // pad, which those presses leave as it was.
+                }
+                if !answered {
+                    // A tap on an item of the list the model has just seen is vouched for by that list. One that
+                    // follows other steps is not, and neither is one at a place the model gave, which could be on
+                    // anything: the Pilot looks under the finger before those land. That goes for a step allowed
+                    // before too: the person allowed the button by that name, and not whatever has come to stand
+                    // where it was. A key pressed straight after another is on the same pad, which those presses
+                    // leave as it was.
                     for index in plan.actions.indices where plan.actions[index].canBeHeld {
                         let isKey = plan.actions[index].kind == .key
-                        let vouched = !disturbed && before != nil && (!isKey || before?.keyboard == true)
+                        let vouched = !disturbed && before != nil && (isKey ? before?.keyboard == true : plan.listed)
                         if !vouched, !(afterKey && plan.pressesKey) {
                             plan.actions[index].careful = true
                         }

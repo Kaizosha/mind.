@@ -479,12 +479,7 @@ enum Observer {
         if let key = collector.probedKey {
             return Risk.holdsReturnKey(key) ? key : nil
         }
-        let under = collector.elements.filter { element in
-            abs(element.x - point.x) <= element.width / 2 && abs(element.y - point.y) <= element.height / 2
-        }
-        // The smallest thing under the finger is the one it presses.
-        guard let hit = under.min(by: { $0.width * $0.height < $1.width * $1.height }) else { return nil }
-        return Risk.holds(type: hit.type, label: hit.label) ? hit.label : nil
+        return Risk.held(atX: point.x, y: point.y, among: collector.elements)
     }
 
     /// What the return key says, when it says something a careful press should stop at.

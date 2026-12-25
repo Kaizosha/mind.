@@ -252,7 +252,7 @@ enum AppContent {
                 .init(
                     id: "ask",
                     question: "What does it ask before doing?",
-                    answer: "It stops and asks before it taps a control that says Send, Pay, Delete, Reset and the like. In \(name) the question is a sheet. While it works another app the question comes in the Live Activity, in the Dynamic Island and on the Lock Screen, and you answer it there. When the step is at the very top of the screen, or the question is left for a quarter of a minute, \(name) opens and asks. Allow is red when the step pays, deletes or resets. Allowing is always done by hand; saying “no” refuses. It reads those words in English only, so stay close when the phone is in another language."
+                    answer: "It stops and asks before it taps a control that says Send, Pay, Delete, Reset and the like. An answer is for that one step. In \(name) the question is a sheet. While it works another app the question comes in the Live Activity, in the Dynamic Island and on the Lock Screen, and you answer it there. When the step is at the very top of the screen, or the question is left for a quarter of a minute, \(name) opens and asks. Allow is red when the step pays, deletes or resets. Allowing is always done by hand; saying “no” refuses. It reads those words in English only, so stay close when the phone is in another language."
                 ),
                 .init(
                     id: "leaves",

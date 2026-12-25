@@ -24,7 +24,7 @@ final class CarePage: SettingsPageViewController {
         asks.isOn = choices.confirms
         contentStack.addArrangedSubview(SettingsSectionView(
             title: "Asking First",
-            footer: "It stops and asks before it taps anything that sends, pays, deletes or resets: a control that says Send, Pay, Delete, Reset and the like. Allowing is done by hand; saying “no” refuses. It reads those words in English only, so stay close when the phone is in another language.",
+            footer: "It stops and asks before it taps anything that sends, pays, deletes or resets: a control that says Send, Pay, Delete, Reset and the like. An answer is for that one step. Allowing is done by hand; saying “no” refuses. It reads those words in English only, so stay close when the phone is in another language.",
             rows: [asks]
         ))
 

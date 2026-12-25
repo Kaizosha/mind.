@@ -10,6 +10,9 @@
 - Get an API Key, beside the field for Claude's key, opens the page where one is made.
 - How to Use says how to start, and what it takes before anything can be asked.
 - A step you allowed is looked at once more before it is pressed when another step came between. If something else has come to stand under the finger, mind. asks about that.
+- An answer is for one step. Allow the first Send and the second is asked about too. One Allow used to cover every later button of the same name for the rest of the request.
+- More is asked about first: a button that says Place your order or Complete order; a button with words or a picture drawn over it; a long press; a tap at a place on the keyboard, which may be its Send; each line break in what is typed, where return sends; a link that runs a shortcut; and whatever is asked of Siri that is not plainly a timer, an alarm, a switch, music or a reminder.
+- Ask Before Risky Taps, turned on while it is working, holds from the very next step. It held only from the next request.
 - Search on Home keeps up with the typing, however much is kept. What is deleted while Home is still reading stays deleted.
 - A lost network no longer ends the work. mind. says it is waiting for the network and goes on when it is back, for up to a minute. An answer that broke off is asked for again, and what had come of it is taken back.
 - What had arrived of an answer when you stopped it, or said something more, is never acted on.

@@ -27,7 +27,8 @@ enum Toolbox {
             ToolSpec(
                 name: "type",
                 description: "Type text with the keyboard into the field that has focus. If no item in the list says focused, tap the field first. "
-                    + "The text is added to what the field already holds. Set enter to also press the return key, which submits a search or a form.",
+                    + "The text is added to what the field already holds. Set enter to also press the return key, which submits a search or a form. "
+                    + "A line break in the text is a press of return as well.",
                 parameters: schema([
                     ("text", string("The text to type.")),
                     ("enter", boolean("Press return after typing.")),
@@ -141,9 +142,12 @@ struct Plan: Sendable, Equatable {
     var touches = true
     /// What to ask the person first, when the screen the model saw says this sends, spends or destroys.
     var risk: String?
-    /// The label the risk is about. The person's answer is remembered by it.
+    /// The label the risk is about. An answer is for the step with this label, and for no other.
     var riskLabel: String?
     var aim: Aim?
+    /// Whether a tap is on an item of the list, at its middle, where the list says nothing is over it. One
+    /// at a place the model gave could be on anything, the keyboard's own keys among them, which no list has.
+    var listed = false
     /// The Pilot's own account says more than done does, such as which app really came to the front.
     var reportsNotes = false
 
@@ -166,7 +170,7 @@ enum Planner {
         let input = Input(json: call.input)
         switch call.name {
         case "tap":
-            let (x, y, target, note) = try locate(input, on: screen, scale: scale)
+            let (x, y, target, note, listed) = try locate(input, on: screen, scale: scale)
             let what = target.map(describe) ?? "(\(Int((x * scale).rounded())), \(Int((y * scale).rounded())))"
             let short = target.flatMap { $0.label.isEmpty ? nil : $0.label.clipped(to: 40) } ?? "the screen"
             var plan: Plan
@@ -179,21 +183,28 @@ enum Planner {
             }
             plan.actions[0].aimed = true
             plan.done += note
+            plan.listed = listed
             if let target {
                 plan.aim = Plan.Aim(label: target.label, type: target.type)
                 if !target.enabled {
                     plan.done += " It is disabled, so nothing may have happened."
                 }
-                if Risk.holds(type: target.type, label: target.label) {
-                    plan.risk = "Tap “\(target.label)”"
-                    plan.riskLabel = target.label
-                }
+            }
+            // What is tapped, or the button behind it when it is only words or a picture drawn over one.
+            let pressed = target.flatMap { Risk.holds(type: $0.type, label: $0.label) ? $0.label : nil }
+            if let label = pressed ?? Risk.held(atX: x, y: y, among: screen?.elements ?? []) {
+                plan.risk = "Tap “\(label)”"
+                plan.riskLabel = label
             }
             return plan
 
         case "type":
             guard let text = input.text("text"), !text.isEmpty else {
                 throw ToolFailure("type needs text.")
+            }
+            // Fewer are told apart before this, each to be a press of return that is looked at like any other.
+            guard !text.contains(where: \.isNewline) else {
+                throw ToolFailure("type takes up to \(longestRun) line breaks in one call. Type the rest in another.")
             }
             let enter = input.flag("enter")
             var plan = Plan(
@@ -212,7 +223,11 @@ enum Planner {
             let count = times == 1 ? "" : " \(times) times"
             switch key {
             case "return", "enter":
-                var plan = Plan(actions: [.key("return", count: times)], done: "Pressed return\(count).", doing: "Pressing return")
+                // Each press is a step of its own, since what the key says can change from one to the next.
+                guard times == 1 else {
+                    throw ToolFailure("press takes return up to \(longestRun) times in one call.")
+                }
+                var plan = Plan(actions: [.key("return")], done: "Pressed return.", doing: "Pressing return")
                 holdReturn(&plan, on: screen)
                 return plan
             case "delete", "backspace":
@@ -322,6 +337,10 @@ enum Planner {
             if ["tel", "telprompt", "facetime", "facetime-audio"].contains(scheme) {
                 plan.risk = "Call \(address.drop { $0 != ":" }.dropFirst().trimmingCharacters(in: CharacterSet(charactersIn: "/")))"
                 plan.riskLabel = address
+            } else if let name = shortcut(runBy: address) {
+                // Shortcuts runs it at once, and a shortcut can do anything at all.
+                plan.risk = name.isEmpty ? "Run a shortcut" : "Run the shortcut “\(name.clipped(to: 60))”"
+                plan.riskLabel = "shortcut " + (name.isEmpty ? address : name)
             }
             return plan
 
@@ -334,7 +353,7 @@ enum Planner {
                 throw ToolFailure("siri needs a request.")
             }
             var plan = Plan(actions: [.siri(request)], done: "Asked Siri: \(request.clipped(to: 120))", doing: "Asking Siri", touches: false)
-            if Risk.word(in: request) != nil {
+            if Risk.siriWaits(request) {
                 plan.risk = "Ask Siri: “\(request.clipped(to: 80))”"
                 plan.riskLabel = "siri " + request
             }
@@ -396,13 +415,49 @@ enum Planner {
     /// The most presses one call may stand for.
     static let longestRun = 40
 
-    /// The calls a call stands for. A tap with several labels is that many taps one after another, and each
-    /// is planned, checked and asked about as if the model had made it by itself.
+    /// The calls a call stands for, each planned, checked and asked about as if the model had made it by
+    /// itself. A tap with several labels is that many taps one after another. Text with line breaks in it is
+    /// typed a line at a time with a press of return between, and return pressed several times is that many
+    /// presses: what the key says is looked at before each one, since it may send.
     static func parts(of call: ToolCall) -> [ToolCall] {
-        guard call.name == "tap", call.problem == nil, case .array(let labels)? = call.input["labels"], !labels.isEmpty else {
+        guard call.problem == nil else { return [call] }
+        let input = Input(json: call.input)
+        switch call.name {
+        case "tap":
+            guard case .array(let labels)? = call.input["labels"], !labels.isEmpty else { return [call] }
+            return labels.prefix(longestRun).map { ToolCall(id: call.id, name: call.name, input: ["label": $0]) }
+        case "type":
+            guard let text = input.text("text"), text.contains(where: \.isNewline) else { return [call] }
+            let lines = text.split(omittingEmptySubsequences: false, whereSeparator: \.isNewline).map(String.init)
+            guard lines.count <= longestRun + 1 else { return [call] }
+            let enter = input.flag("enter")
+            var parts: [ToolCall] = []
+            for (index, line) in lines.enumerated() {
+                let presses = enter || index < lines.count - 1
+                if !line.isEmpty {
+                    parts.append(ToolCall(id: call.id, name: "type", input: ["text": .string(line), "enter": .bool(presses)]))
+                } else if presses {
+                    parts.append(ToolCall(id: call.id, name: "press", input: ["key": "return"]))
+                }
+            }
+            return parts
+        case "press":
+            guard ["return", "enter"].contains((input.text("key") ?? "").lowercased()), let times = input.int("times"),
+                  times > 1, times <= longestRun
+            else { return [call] }
+            return Array(repeating: ToolCall(id: call.id, name: "press", input: ["key": "return"]), count: times)
+        default:
             return [call]
         }
-        return labels.prefix(longestRun).map { ToolCall(id: call.id, name: call.name, input: ["label": $0]) }
+    }
+
+    /// The name of the shortcut an address has Shortcuts run, empty when it gives none. Nil for an address
+    /// that runs nothing.
+    private static func shortcut(runBy address: String) -> String? {
+        guard let parts = URLComponents(string: address), ["shortcuts", "workflow"].contains(parts.scheme?.lowercased() ?? ""),
+              ((parts.host ?? "") + parts.path).lowercased().contains("run")
+        else { return nil }
+        return parts.queryItems?.first { $0.name.lowercased() == "name" }?.value ?? ""
     }
 
     /// Whether a label a model gave is this item's. An item with no words of its own cannot be checked.
@@ -422,7 +477,7 @@ enum Planner {
 
     /// The point a tap is for, in screen points, the listed item there when there is one, and what the model
     /// is told when the label it gave was followed in place of its number.
-    private static func locate(_ input: Input, on screen: PilotObservation?, scale: Double) throws -> (Double, Double, PilotElement?, String) {
+    private static func locate(_ input: Input, on screen: PilotObservation?, scale: Double) throws -> (Double, Double, PilotElement?, String, Bool) {
         let elements = screen?.elements ?? []
         var chosen = input.int("element")
         var note = ""
@@ -469,7 +524,7 @@ enum Planner {
                         + "Scroll it into the clear, or close what covers it, and then tap it."
                 )
             }
-            return (element.x, element.y, element, note)
+            return (element.x, element.y, element, note, true)
         }
         guard let x = input.number("x"), let y = input.number("y") else {
             throw ToolFailure("tap needs element, or both x and y.")
@@ -482,7 +537,7 @@ enum Planner {
             )
         }
         let under = elements.filter { abs($0.x - pointX) <= $0.width / 2 && abs($0.y - pointY) <= $0.height / 2 }
-        return (pointX, pointY, under.min { $0.width * $0.height < $1.width * $1.height }, "")
+        return (pointX, pointY, under.min { $0.width * $0.height < $1.width * $1.height }, "", false)
     }
 
     private static func describe(_ element: PilotElement) -> String {
