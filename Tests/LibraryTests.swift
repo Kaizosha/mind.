@@ -44,21 +44,6 @@ struct TalkTests {
         #expect(!mended.endedInTrouble)
     }
 
-    @Test func aSearchTakesEveryWordAndMindsNeitherCaseNorAccents() {
-        let talk = Talk(name: "Morning", lines: [
-            line(.person, "Find a café near me"),
-            line(.step, "Open Maps"),
-            line(.reply, "Kissa Mori is three minutes away."),
-        ])
-        #expect(talk.matches("cafe"))
-        #expect(talk.matches("KISSA cafe"))
-        #expect(talk.matches("morning"))
-        #expect(talk.matches("   "))
-        #expect(!talk.matches("cafe tea"))
-        // What was done on the phone is not what was said.
-        #expect(!talk.matches("maps"))
-    }
-
     @Test func aFileFromAnotherBuildIsStillRead() throws {
         let id = UUID()
         let early = #"{"id":"\#(id.uuidString)","lines":[{"kind":"person","text":"Hello"},{"kind":"thought","text":"From a later build"}]}"#
@@ -165,12 +150,12 @@ struct ShelvingTests {
         #expect(sections[1].talks.map(\.title) == ["apple 9", "Apple 10", "pear"])
     }
 
-    @Test func aSearchLeavesTheHeadingsOut() {
-        let talks = [talk("coffee near me", daysAgo: 0.1), talk("tea", daysAgo: 1, pinned: true), talk("more coffee", daysAgo: 40)]
-        let found = Shelving.sections(of: talks, search: " COFFEE ", now: now, calendar: calendar)
+    @Test func whatASearchFoundStandsUnderOneHeading() {
+        let talks = [talk("more coffee", daysAgo: 40, pinned: true), talk("coffee near me", daysAgo: 0.1)]
+        let found = Shelving.sections(of: talks, found: true, now: now, calendar: calendar)
         #expect(found.map(\.heading) == [.found])
         #expect(found[0].talks.map(\.title) == ["coffee near me", "more coffee"])
-        #expect(Shelving.sections(of: talks, search: "cocoa", now: now, calendar: calendar).isEmpty)
+        #expect(Shelving.sections(of: [], found: true, now: now, calendar: calendar).isEmpty)
     }
 
     @Test func aConversationWithNothingInItIsNotShown() {
@@ -262,6 +247,44 @@ struct LibraryTests {
             #expect(library.talks.count == 2)
             #expect(library[mine.id] == mine)
         }
+    }
+
+    @Test func whatIsDeletedWhileItReadsStaysDeleted() async {
+        await withFolder { folder in
+            let before = Library(folder: folder)
+            await before.open().value
+            before.keep(talk("gone"))
+            await before.settled()
+
+            let library = Library(folder: folder)
+            let opening = library.open()
+            library.removeAll()
+            await opening.value
+            #expect(library.isOpen)
+            #expect(library.talks.isEmpty)
+        }
+    }
+
+    @Test func aSearchTakesEveryWordAndMindsNeitherCaseNorAccents() {
+        var morning = Talk(name: "Morning", lines: [
+            line(.person, "Find a café near me"),
+            line(.step, "Open Maps"),
+            line(.reply, "Kissa Mori is three minutes away."),
+        ])
+        let library = Library(folder: nil, holding: [morning, talk("tea")])
+        func finds(_ words: String) -> [String] { library.matching(words).map(\.title) }
+        #expect(finds("cafe") == ["Morning"])
+        #expect(finds("KISSA cafe") == ["Morning"])
+        #expect(finds("morning") == ["Morning"])
+        #expect(finds("   ") == ["Morning", "tea"])
+        #expect(finds("cafe tea").isEmpty)
+        // What was done on the phone is not what was said.
+        #expect(finds("maps").isEmpty)
+
+        // What is said after a search is found by the next one.
+        morning.lines.append(line(.person, "Is it open on Sundays?"))
+        library.keep(morning)
+        #expect(finds("sundays") == ["Morning"])
     }
 
     @Test func aFileThatCannotBeReadIsPassedOver() async throws {

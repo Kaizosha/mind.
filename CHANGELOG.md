@@ -10,6 +10,7 @@
 - Get an API Key, beside the field for Claude's key, opens the page where one is made.
 - How to Use says how to start, and what it takes before anything can be asked.
 - A step you allowed is looked at once more before it is pressed when another step came between. If something else has come to stand under the finger, mind. asks about that.
+- Search on Home keeps up with the typing, however much is kept. What is deleted while Home is still reading stays deleted.
 - With no Pilot, mind. says how it is started in the build at hand. A build from TestFlight used to send you to Preferences for a button it does not have; now it says to open mindPilot-Runner from the Home Screen, and that a Mac puts it there.
 
 ## 1.0 (4)

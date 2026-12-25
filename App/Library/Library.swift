@@ -7,7 +7,12 @@ import Observation
 @Observable
 final class Library {
     /// Every kept conversation, in no order. Shelving puts them in one.
-    private(set) var talks: [Talk] = []
+    private(set) var talks: [Talk] = [] {
+        didSet { plain = [:] }
+    }
+    /// The words of each conversation, plain. They are made when a search first wants them, and a search
+    /// goes through them all again at every letter that is typed.
+    @ObservationIgnored private var plain: [UUID: String] = [:]
     /// Whether what was kept has been read.
     private(set) var isOpen = false
 
@@ -41,9 +46,11 @@ final class Library {
         let task = Task { [weak self, files] in
             let read = await files?.all() ?? []
             guard let self else { return }
-            // Anything kept while the reading went on is newer than its file.
-            let here = Set(self.talks.map(\.id))
-            self.talks += read.filter { !here.contains($0.id) }
+            if !Task.isCancelled {
+                // Anything kept while the reading went on is newer than its file.
+                let here = Set(self.talks.map(\.id))
+                self.talks += read.filter { !here.contains($0.id) }
+            }
             self.isOpen = true
             self.changed(self.talks)
         }
@@ -53,6 +60,17 @@ final class Library {
 
     subscript(id: UUID) -> Talk? {
         talks.first { $0.id == id }
+    }
+
+    /// The conversations with every one of these words in their name or in what was said in them. Case and
+    /// accents do not count.
+    func matching(_ search: String) -> [Talk] {
+        let wanted = search.plain.split(whereSeparator: \.isWhitespace)
+        return talks.filter { talk in
+            let words = plain[talk.id] ?? talk.words.plain
+            plain[talk.id] = words
+            return wanted.allSatisfy { words.range(of: $0, options: .literal) != nil }
+        }
     }
 
     /// Keeps this conversation as it stands, in place of what was kept of it before.
@@ -92,6 +110,8 @@ final class Library {
     }
 
     func removeAll() {
+        // What is still being read is deleted with the rest, and does not come back when the reading ends.
+        opening?.cancel()
         talks = []
         send { await $0.removeAll() }
         changed(talks)

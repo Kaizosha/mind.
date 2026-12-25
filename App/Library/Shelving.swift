@@ -66,14 +66,12 @@ enum Shelving {
         var id: Heading { heading }
     }
 
-    /// The conversations as Home shows them. A search leaves headings out. Pinned ones come first, under
-    /// a heading of their own.
-    static func sections(of talks: [Talk], order: Order = .newest, search: String = "", now: Date = Date(), calendar: Calendar = .current) -> [Section] {
+    /// The conversations as Home shows them. Pinned ones come first, under a heading of their own. Those
+    /// that a search found all stand under one.
+    static func sections(of talks: [Talk], order: Order = .newest, found: Bool = false, now: Date = Date(), calendar: Calendar = .current) -> [Section] {
         let kept = talks.filter { !$0.lines.isEmpty }
-        let words = search.trimmed
-        if !words.isEmpty {
-            let found = sorted(kept.filter { $0.matches(words) }, by: order)
-            return found.isEmpty ? [] : [Section(heading: .found, talks: found)]
+        if found {
+            return kept.isEmpty ? [] : [Section(heading: .found, talks: sorted(kept, by: order))]
         }
         var sections: [Section] = []
         let pinned = sorted(kept.filter(\.pinned), by: order)
@@ -101,14 +99,15 @@ enum Shelving {
     static func sorted(_ talks: [Talk], by order: Order) -> [Talk] {
         switch order {
         case .newest:
-            talks.sorted { ($0.changed, $0.id.uuidString) > ($1.changed, $1.id.uuidString) }
+            talks.sorted { ($0.changed, $0.id) > ($1.changed, $1.id) }
         case .oldest:
-            talks.sorted { ($0.changed, $0.id.uuidString) < ($1.changed, $1.id.uuidString) }
+            talks.sorted { ($0.changed, $0.id) < ($1.changed, $1.id) }
         case .title:
-            talks.sorted {
+            // Each title is made once, and not again at every comparison.
+            talks.map { (title: $0.title, talk: $0) }.sorted {
                 let way = $0.title.localizedStandardCompare($1.title)
-                return way == .orderedSame ? $0.changed > $1.changed : way == .orderedAscending
-            }
+                return way == .orderedSame ? $0.talk.changed > $1.talk.changed : way == .orderedAscending
+            }.map(\.talk)
         }
     }
 

@@ -92,18 +92,20 @@ struct HomeView: View {
     // MARK: The page
 
     @ViewBuilder private var page: some View {
-        let sections = Shelving.sections(of: hub.library.talks, order: order, search: search)
+        let words = search.trimmed
+        let talks = words.isEmpty ? hub.library.talks : hub.library.matching(words)
+        let sections = Shelving.sections(of: talks, order: order, found: !words.isEmpty)
         if !hub.library.isOpen {
             // What was kept is still being read, which takes a moment and no more.
             Color.clear
         } else if !sections.isEmpty {
             shelves(sections)
-        } else if search.trimmed.isEmpty {
+        } else if words.isEmpty {
             Welcome(prefix: "home", footnote: "What you ask is kept here, on this \(Device.name).") { idea in
                 begin(idea)
             }
         } else {
-            ContentUnavailableView.search(text: search.trimmed)
+            ContentUnavailableView.search(text: words)
         }
     }
 

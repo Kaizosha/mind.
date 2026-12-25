@@ -97,14 +97,9 @@ extension Talk {
         lines.last { $0.kind != .note }?.kind == .problem
     }
 
-    /// Whether every one of these words is in its name or in what was said. Case and accents do not count.
-    func matches(_ words: String) -> Bool {
-        let wanted = words.split(whereSeparator: \.isWhitespace).map(String.init)
-        guard !wanted.isEmpty else { return true }
-        let said = [name] + lines.filter { $0.kind == .person || $0.kind == .reply }.map(\.text)
-        return wanted.allSatisfy { word in
-            said.contains { $0.range(of: word, options: [.caseInsensitive, .diacriticInsensitive]) != nil }
-        }
+    /// What a search looks through: its name and what was said. What was done on the phone is not in it.
+    var words: String {
+        ([name] + lines.filter { $0.kind == .person || $0.kind == .reply }.map(\.text)).joined(separator: "\n")
     }
 
     /// The whole of it as plain text, to share or to keep somewhere else.
