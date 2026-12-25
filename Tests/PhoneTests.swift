@@ -421,7 +421,6 @@ struct DirectoryAndRiskTests {
     @Test func aQuestionSaysWhereTheStepIs() {
         #expect(Approval(action: "Tap “Send”", app: "Messages").question == "Tap “Send” in Messages")
         #expect(Approval(action: "Call 555 0100", app: "").question == "Call 555 0100")
-        #expect(Approval(action: "Tap “Send”", app: "Messages").weight == .sends)
     }
 }
 

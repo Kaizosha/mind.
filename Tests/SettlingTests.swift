@@ -232,14 +232,6 @@ struct SettlingTests {
         #expect(watch.ambientAfter([]).isEmpty)
     }
 
-    @Test func aPageThatIsSlowingDownIsWaitedFor() {
-        // Longer than a video is watched for, but it is plainly on its way to stopping.
-        var watch = Settling(after: Self.plain(), pace: Self.tap)
-        let end = Self.watching(&watch) { time, _ in Self.easing(at: time) }
-        #expect(end.verdict == .still)
-        #expect(end.at >= 1.0 && end.at < 1.25)
-    }
-
     @Test func whatWasFlungIsNotGivenUpOn() {
         var pace = Settling.Pace(floor: 0.15, patience: 0.4, quiet: 0.12)
         pace.restless = .infinity

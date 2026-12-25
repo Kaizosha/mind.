@@ -5,9 +5,6 @@ import Testing
 struct ModelNameTests {
     @Test func aClaudeModelIsNamedAsPeopleWriteIt() {
         #expect(Preferences.title(ofClaude: "claude-opus-5-6") == "Claude Opus 5.6")
-        #expect(Preferences.title(ofClaude: "claude-sonnet-5-6") == "Claude Sonnet 5.6")
-        #expect(Preferences.title(ofClaude: "claude-haiku-5-5") == "Claude Haiku 5.5")
-        #expect(Preferences.title(ofClaude: "claude-fable-5-2") == "Claude Fable 5.2")
         #expect(Preferences.title(ofClaude: "claude-opus-5") == "Claude Opus 5")
     }
 

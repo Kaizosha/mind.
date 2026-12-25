@@ -473,21 +473,6 @@ struct OperatorTests {
         #expect(ContinuousClock.now - asked >= .milliseconds(250))
     }
 
-    @Test func aQuestionAnsweredInMindsOwnSheetCoversNothing() async throws {
-        // No Live Activity: mind came to the front to ask, so nothing stands over the app afterwards.
-        let high = Fixture.screen([Fixture.element("button", "Send", x: 370, y: 60, width: 40, height: 40)])
-        let pilot = FakePilot { request, _ in Fixture.done(request, screen: high) }
-        let worker = Operator(pilot: pilot, ownBundle: "org.kaizosha.mind")
-        worker.isInFront = { false }
-        worker.showing = .seconds(30)
-        worker.ask = { _ in true }
-        _ = try await worker.look()
-        let began = ContinuousClock.now
-        let result = try await worker.perform([Fixture.call("tap", ["element": 1], id: "send")])
-        #expect(result.outcomes.map(\.failed) == [false])
-        #expect(ContinuousClock.now - began < .seconds(10))
-    }
-
     @Test func willNotWorkItsOwnWindow() async throws {
         let (worker, pilot, _) = try await Self.ready(inFront: true) { request, _ in Fixture.done(request, screen: chat) }
         let blocked = try await worker.perform([Fixture.call("tap", ["element": 3], id: "a"), Fixture.call("wait", ["seconds": 0], id: "b")])

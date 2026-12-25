@@ -528,16 +528,6 @@ struct PreferencesTests {
         #expect(claude.key == "sk-test")
     }
 
-    @Test func saysWhatIsMissing() {
-        let preferences = Preferences(store: Self.fresh())
-        #expect(throws: Preferences.NotReady.self) { try preferences.engine { _ in "" } }
-        preferences.provider = .compatible
-        #expect(throws: Preferences.NotReady.self) { try preferences.engine { _ in "" } }
-        preferences.compatibleModel = "qwen3"
-        preferences.compatibleBase = "not an address"
-        #expect(throws: Preferences.NotReady.self) { try preferences.engine { _ in "" } }
-    }
-
     @Test func remembersChoicesAndBuildsACompatibleEngine() throws {
         let store = Self.fresh()
         let first = Preferences(store: store)

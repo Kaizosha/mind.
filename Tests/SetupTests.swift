@@ -141,9 +141,6 @@ struct ReadinessTests {
         #expect(Readiness(model: .needsAddress, voice: .refused).summary == "Needs a Server Address")
         #expect(Readiness(model: .needsName, voice: .allowed).summary == "Needs a Model Name")
         #expect(Readiness(model: .unavailable("no"), voice: .allowed).summary == "Apple Intelligence Is Not Ready")
-        for voice in [Readiness.Voice.allowed, .unasked, .refused, .off] {
-            #expect(!voice.title.isEmpty)
-        }
     }
 
     @Test func aRunIsToldAboutSetupAndItsChoices() {

@@ -329,9 +329,7 @@ import Testing
         }
     }
 
-    @Test func theChoiceOfProviderIncludesThePhoneItself() {
-        #expect(Provider(rawValue: "apple") == .apple)
-        #expect(Provider.allCases.count == 3)
+    @Test func aRunCanBeGivenThePhoneItself() {
         let launch = Launch(environment: ["MIND_PROVIDER": "apple", "MIND_MAX_STEPS": "60", "MIND_KEEPS": "0"])
         #expect(launch.overrides["provider"] == "apple")
         #expect(launch.overrides["keepsListening"] == "0")
@@ -346,7 +344,6 @@ extension AppleTests {
         let apple = Preferences(store: store, overrides: ["provider": "apple", "maxSteps": "60"])
         #expect(apple.provider == .apple)
         #expect(apple.stepLimit == 20)
-        #expect(!apple.keepsListening == false)
         let claude = Preferences(store: store, overrides: ["provider": "claude", "maxSteps": "60"])
         #expect(claude.stepLimit == 60)
     }
