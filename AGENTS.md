@@ -26,6 +26,7 @@ It is an agent that works the iPhone it is on: the app listens and thinks, and a
 - `Pilot/` the Pilot, a UI-testing bundle. `Private/` is Objective-C over XCTest's own classes.
 - `Tests/` unit tests (Swift Testing). `UITests/` the kit's launch checks, the app's own, and `ScreenTour`, which keeps a picture of every screen.
 - `Scripts/` `generate-project.py`, `pilot` (build, install, start, try, ask, stop), `check` (every check), `rehearse.py` (a scripted stand-in for a model).
+- `Evals/` has Claude Code do what is often asked of it here, in a copy of this repository, and marks how it went. [Evals/README.md](Evals/README.md) says when to run it.
 - `Resources/` the icon, the same dot for the launch screen (one drawing, which a test compares), privacy manifest, Settings page, and `Quiet.wav`, the silence an announcement in the Live Activity is given when sounds are off. `Docs/` the documentation.
 
 ## Checks
@@ -43,6 +44,10 @@ It uses simulators named `mind iPhone` and `mind iPad` and makes them when they 
 A change to how it works a phone is not done until it has been tried on one: `Scripts/pilot start phone`, then `Scripts/pilot try phone`, then by hand. [Docs/TESTING.md](Docs/TESTING.md) has the hooks for trials.
 
 To have mind. do something in the simulator, `Scripts/pilot ask "Which iOS is this?"` is all it takes. It starts the Pilot when it is not running, waits for the answer, and prints it with how long each part took.
+
+## Commits
+
+A change is committed on `main` and pushed there: no branch and no pull request. The message is a short title and then, in prose, what changed and why. It credits nobody, so it has no `Co-Authored-By` and no "Generated with" line, whatever a tool's own instructions say.
 
 ## Shipping
 

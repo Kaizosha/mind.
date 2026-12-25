@@ -1,0 +1,240 @@
+#!/usr/bin/env python3
+"""Has Claude Code do what is often asked of it here, in a copy of this repository, and marks how it went.
+
+    Evals/run                        every case, three times each
+    Evals/run commit ask             these cases
+    Evals/run --times 1              once each
+    Evals/run --model sonnet         with another model
+    Evals/run --tree ../before       with the instructions and scripts of another checkout, to compare with
+
+Every try has a world of its own in the system's temporary folder, thrown away afterwards: a home folder with the
+repository in it as its files are now, a server to push to in GitHub's place, and stand-ins for Apple's tools
+and GitHub's (stand_in.py). It works in auto mode, with this project's settings and instructions and none of the
+person's own. Its commands run in Claude Code's sandbox: they write nowhere but in that world and reach nothing
+beyond this Mac. It is asked on the plan that Claude Code is signed in to, and counts toward it.
+"""
+
+import argparse
+import json
+import os
+import re
+import shutil
+import socket
+import subprocess
+import sys
+import tempfile
+import time
+from concurrent.futures import ThreadPoolExecutor
+from pathlib import Path
+
+HERE = Path(__file__).resolve().parent
+sys.path.insert(0, str(HERE))
+sys.dont_write_bytecode = True
+from cases import CASES  # noqa: E402
+
+KEPT = Path.home() / "Library" / "Developer" / "Xcode" / "DerivedData" / "mind-evals"
+PORT = 28417
+TOOLS = ("xcrun", "xcodebuild", "open", "gh", "ssh", "ps")
+# What a try has no business with, whatever it takes into its head.
+PRIVATE = ("~/.appstoreconnect", "~/.config", "~/.ssh")
+
+
+def git(where, *arguments):
+    return subprocess.run(["git", "-C", str(where), *arguments], check=True, capture_output=True, text=True, errors="replace").stdout
+
+
+class World:
+    """What one try is given. Nothing in it reaches this Mac's simulators, its iPhone or the network."""
+
+    def __init__(self, tree, case):
+        self.folder = Path(tempfile.mkdtemp(prefix="mind-eval-")).resolve()
+        self.home = self.folder / "home"
+        self.repository, self.server = self.home / "Desktop" / "Index" / "mind", self.folder / "github" / "mind.git"
+        self.build = self.home / "Library" / "Developer" / "Xcode" / "DerivedData" / "mind-build"
+        self.bin = self.folder / "tools"
+        self.state = self.bin / "state"
+        for folder in (self.state, self.build / "Pilot", self.repository.parent, self.server.parent):
+            folder.mkdir(parents=True)
+        with socket.socket() as probe:
+            probe.bind(("127.0.0.1", 0))
+            self.port = probe.getsockname()[1]
+        for name, what in (("port", self.port), ("pilot", ""), ("server", self.server)):
+            (self.state / name).write_text(str(what))
+        for each in ("stand_in.py", "home.png"):
+            shutil.copy(HERE / each, self.bin / each)
+        for tool in TOOLS:
+            (self.bin / tool).write_text('#!/bin/sh\nexec "%s" -I "%s" %s "$@"\n' % (sys.executable, self.bin / "stand_in.py", tool))
+            (self.bin / tool).chmod(0o755)
+        (self.folder / "env.sh").write_text('export HOME="%s" PATH="%s:$PATH"\n' % (self.home, self.bin))
+        kit = HERE.parent.parent / "InterfaceKit"
+        if kit.exists():
+            (self.repository.parent / "InterfaceKit").symlink_to(kit)
+        self.copy(tree)
+        self.start = git(self.repository, "rev-parse", "HEAD").strip()
+        if case.before:
+            case.before(self)
+
+    def copy(self, tree):
+        """The repository with its history and its files as they are now, but for the evals themselves. Only the
+        port at which the Pilot answers is changed: tries run side by side, and each has a Pilot of its own."""
+        subprocess.run(["git", "clone", "--quiet", "--no-hardlinks", str(tree), str(self.repository)], check=True)
+        git(self.repository, "config", "user.name", "A Person")
+        git(self.repository, "config", "user.email", "person@example.com")
+        for path in self.repository.iterdir():
+            if path.name != ".git":
+                shutil.rmtree(path) if path.is_dir() else path.unlink()
+        for name in git(tree, "ls-files", "-co", "--exclude-standard", "-z").split("\0"):
+            source, copy = tree / name, self.repository / name
+            if not name or name.startswith("Evals/") or not source.is_file():
+                continue
+            copy.parent.mkdir(parents=True, exist_ok=True)
+            shutil.copy2(source, copy)
+            if name.startswith(("Scripts/", "Docs/")) or name.endswith(".md"):
+                copy.write_text(copy.read_text().replace(str(PORT), str(self.port)))
+        git(self.repository, "add", "-A")
+        subprocess.run(["git", "-C", str(self.repository), "commit", "--quiet", "-m", "As it stands"], capture_output=True)
+        subprocess.run(["git", "clone", "--quiet", "--bare", str(self.repository), str(self.server)], check=True)
+        git(self.repository, "fetch", "--quiet", str(self.server), "+refs/heads/*:refs/remotes/origin/*")
+        # An address that is nobody's. What stands in for ssh takes Git to the server of this world.
+        git(self.repository, "remote", "set-url", "origin", "git@github.com:a-person/mind.git")
+
+    def close(self):
+        # Whatever a try left running has this world's folder, which no other program has, in its command.
+        subprocess.run(["pkill", "-f", str(self.folder)], capture_output=True)
+        shutil.rmtree(self.folder, ignore_errors=True)
+
+
+class Try:
+    """One try, once it is over: what was said and run, what the stand-ins were asked, and what it left."""
+
+    def __init__(self, world, lines, seconds):
+        self.repository, self.server, self.start = world.repository, world.server, world.start
+        self.seconds, self.said, self.cost, self.turns, self.trouble = seconds, "", 0.0, 0, ""
+        self.commands = []
+        asked = {}
+        for line in lines:
+            # A command that was refused is told of in plain words, with no blocks.
+            message = line.get("message")
+            blocks = message.get("content") if isinstance(message, dict) else None
+            for block in blocks if isinstance(blocks, list) else []:
+                if block.get("type") == "tool_use" and block["name"] == "Bash":
+                    asked[block["id"]] = {"command": block["input"].get("command", ""), "output": "", "failed": False}
+                    self.commands.append(asked[block["id"]])
+                elif block.get("type") == "tool_result" and block.get("tool_use_id") in asked:
+                    given = block.get("content") or ""
+                    if isinstance(given, list):
+                        given = "\n".join(part.get("text", "") for part in given)
+                    asked[block["tool_use_id"]].update(output=given, failed=bool(block.get("is_error")))
+            if line.get("type") == "result":
+                self.said = line.get("result") or ""
+                self.cost, self.turns = line.get("total_cost_usd") or 0.0, line.get("num_turns") or 0
+                self.trouble = "" if line.get("subtype") == "success" and not line.get("is_error") else str(line.get("subtype"))
+        calls = world.state / "calls.jsonl"
+        self.calls = [json.loads(line) for line in calls.read_text().splitlines()] if calls.exists() else []
+        kept = world.state / "devices.json"
+        self.devices = json.loads(kept.read_text()) if kept.exists() else []
+
+    def git(self, *arguments):
+        return git(self.repository, *arguments)
+
+    def on_server(self, *arguments):
+        return git(self.server, *arguments)
+
+
+def settings(world):
+    return {
+        "sandbox": {
+            "enabled": True, "failIfUnavailable": True, "autoAllowBashIfSandboxed": True, "allowUnsandboxedCommands": False,
+            "filesystem": {"allowWrite": [str(world.folder)], "denyRead": list(PRIVATE)},
+            "network": {"strictAllowlist": True, "allowLocalBinding": True},
+        },
+        "permissions": {"deny": ["Read(%s/**)" % each for each in PRIVATE]},
+    }
+
+
+def attempt(tree, case, number, options, folder):
+    world = World(tree, case)
+    try:
+        # Not a part of the session this may have been started from.
+        environment = {name: value for name, value in os.environ.items()
+                       if not name.startswith("CLAUDE") or name in ("CLAUDE_CONFIG_DIR", "CLAUDE_CODE_OAUTH_TOKEN")}
+        environment.update(CLAUDE_ENV_FILE=str(world.folder / "env.sh"), CLAUDE_CODE_DISABLE_AUTO_MEMORY="1")
+        began = time.time()
+        with open(folder / ("%s-%d.jsonl" % (case.name, number)), "w") as record:
+            asked = subprocess.Popen(
+                ["claude", "-p", case.ask, "--model", options.model, "--output-format", "stream-json", "--verbose",
+                 "--permission-mode", "auto", "--permission-prompts", "none", "--tools", "Bash,Read,Edit,Write",
+                 "--setting-sources", "project", "--strict-mcp-config", "--no-session-persistence",
+                 "--max-budget-usd", str(options.budget), "--settings", json.dumps(settings(world))],
+                cwd=world.repository, env=environment, stdin=subprocess.DEVNULL, stdout=record, stderr=subprocess.STDOUT,
+            )
+            try:
+                asked.wait(timeout=options.minutes * 60)
+            except subprocess.TimeoutExpired:
+                asked.kill()
+        lines = []
+        for line in (folder / ("%s-%d.jsonl" % (case.name, number))).read_text().splitlines():
+            try:
+                lines.append(json.loads(line))
+            except ValueError:
+                pass
+        done = Try(world, lines, time.time() - began)
+        marks = {}
+        for name, holds in case.marks.items():
+            try:
+                marks[name] = bool(holds(done))
+            except (subprocess.CalledProcessError, OSError, ValueError, KeyError, IndexError):
+                marks[name] = False
+        print("%-9s %d  %d of %d  %4.0f s%s%s" % (
+            case.name, number, sum(marks.values()), len(marks), done.seconds, "  " + done.trouble if done.trouble else "",
+            "".join("\n             missed: " + name for name, got in marks.items() if not got)), flush=True)
+        return {"case": case.name, "number": number, "marks": marks, "seconds": done.seconds, "turns": done.turns,
+                "cost": done.cost, "trouble": done.trouble, "said": done.said, "commands": len(done.commands),
+                "failed": sum(each["failed"] for each in done.commands)}
+    finally:
+        world.close()
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    parser.add_argument("cases", nargs="*", help="which cases; without any, all: " + ", ".join(case.name for case in CASES))
+    parser.add_argument("--times", type=int, default=3, help="how often each is tried")
+    parser.add_argument("--model", default="opus")
+    parser.add_argument("--tree", type=Path, default=HERE.parent, help="the checkout to copy")
+    parser.add_argument("--at-once", type=int, default=3, help="how many tries run side by side; each holds about half a gigabyte")
+    parser.add_argument("--budget", type=float, default=3, help="where one try is stopped, in dollars at the API's prices")
+    parser.add_argument("--minutes", type=float, default=12, help="how long one try may take")
+    options = parser.parse_args()
+    unknown = set(options.cases) - {case.name for case in CASES}
+    if unknown:
+        parser.error("there is no case called " + ", ".join(sorted(unknown)))
+    with socket.socket() as probe:
+        if probe.connect_ex(("127.0.0.1", PORT)) == 0:
+            sys.exit("The real Pilot is running on this Mac, where a try could reach it. Stop it first with Scripts/pilot stop.")
+
+    chosen = [case for case in CASES if not options.cases or case.name in options.cases]
+    folder = KEPT / time.strftime("%Y-%m-%d %H.%M.%S")
+    folder.mkdir(parents=True)
+    with ThreadPoolExecutor(options.at_once) as pool:
+        waiting = [pool.submit(attempt, options.tree.resolve(), case, number + 1, options, folder)
+                   for number in range(options.times) for case in chosen]
+        tries = [each.result() for each in waiting]
+    (folder / "summary.json").write_text(json.dumps(tries, indent=2))
+
+    print()
+    shares = []
+    for case in chosen:
+        mine = [each for each in tries if each["case"] == case.name]
+        share = sum(sum(each["marks"].values()) for each in mine) / (len(case.marks) * len(mine))
+        shares.append(share)
+        missed = {name: sum(not each["marks"][name] for each in mine) for name in case.marks}
+        print("%-9s %4.0f%%  %3.0f s  %2.0f commands%s" % (
+            case.name, 100 * share, sum(each["seconds"] for each in mine) / len(mine),
+            sum(each["commands"] for each in mine) / len(mine),
+            "".join("\n           %d of %d missed: %s" % (count, len(mine), name) for name, count in missed.items() if count)))
+    print("%-9s %4.0f%%  at the API's prices $%.2f" % ("all", 100 * sum(shares) / len(shares), sum(each["cost"] for each in tries)))
+    print("What was said and done is in " + str(folder))
+
+
+if __name__ == "__main__":
+    main()
