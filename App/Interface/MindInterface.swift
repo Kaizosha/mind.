@@ -4,9 +4,9 @@ import SwiftUI
 import UIKit
 
 /// Builds mind. from the shared Kaizōsha interface and keeps it current. The opening plays each time: the
-/// mark on the app's icon, which is the app's own (OpeningView). The first time, the kit's mark and Start
-/// follow it, and Start leads on by way of Setup. Once Start has been passed, the opening gives way to
-/// Home, and the conversation, Setup and Preferences stand above Home in sheets.
+/// dot on the app's icon, which dissolves and is the app's own (OpeningView). The first time, the kit's mark
+/// and Start follow it, and Start leads on by way of Setup. Once Start has been passed, the opening gives way
+/// to Home, and the conversation, Setup and Preferences stand above Home in sheets.
 @MainActor
 final class MindInterface {
     /// What a touch held on the app's icon can ask for. The names are the ones in Info.plist.
@@ -48,9 +48,6 @@ final class MindInterface {
         // no opening is played, and Home is there at once.
         let direct = asked || hub.launch.autorun != nil || hub.launch.listens || hub.launch.asks != nil || Summons.shared.isWaiting
         launch = LaunchViewController(content: AppContent.start)
-        // One switch for the status bar: statusBarHidden in app.json sets UIStatusBarHidden, and the kit
-        // then keeps it hidden in every sheet too.
-        launch.keepsStatusBarHidden = Bundle.main.object(forInfoDictionaryKey: "UIStatusBarHidden") as? Bool ?? false
         launch.onPrimaryAction = { [weak self] _ in self?.passStart() }
         launch.onSecondaryAction = { start in
             start.presentInterfaceSheet(root: HelpViewController(content: AppContent.help))
@@ -84,18 +81,16 @@ final class MindInterface {
         readyHome()
     }
 
-    /// While the mark plays, Home is made and laid out behind it, so the mark has nothing to wait for once
-    /// it has played. Made outside the window, Home is not laid out until it is put in one, which is where
-    /// the time goes. The mark's moves are the system's by then, and run on while Home is made.
+    /// While the dot stands, Home is made and laid out behind it, so the dot has nothing to wait for before it
+    /// leaves. Made outside the window, Home is not laid out until it is put in one, which is where the time goes.
+    /// Nothing moves meanwhile, so nothing is seen of the work.
     private func readyHome() {
         guard opening != nil else { return }
         Task { [weak self] in
-            // The mark's first moment is on the screen before anything is begun here.
+            // The dot is on the screen before anything is begun here.
             try? await Task.sleep(for: .milliseconds(100))
             // Only where the opening leads to Home. The first time it leads to Start, which rises after it.
             guard let self, let opening = self.opening, self.launch.onOpeningFinished != nil else { return }
-            // Whatever of the mark's start is still to be handed to the system goes now, ahead of the work.
-            CATransaction.flush()
             opening.ready(self.home)
             opening.view.layoutIfNeeded()
         }
@@ -103,13 +98,13 @@ final class MindInterface {
 
     // MARK: From the opening to Home
 
-    /// The mark has played. Home takes the window, or the first time the kit's launch does, where Start
-    /// rises beneath the kit's own mark. The mark of mind. is moved above whichever it is and leaves from
-    /// there, so the first screen is what is seen inside the dot as it grows.
+    /// The dot has stood for its moment. Home takes the window, or the first time the kit's launch does, where
+    /// Start rises beneath the kit's own mark. The dot is moved above whichever it is and dissolves there, so
+    /// the first screen is what is seen as it goes.
     private func handOver() {
         guard let opening else { return }
         self.opening = nil
-        let mark = opening.mark
+        let dot = opening.dot
         guard let window = opening.viewIfLoaded?.window else { return }
         // Start has been passed, or something waits for Home.
         let leadsHome = launch.onOpeningFinished != nil
@@ -117,17 +112,18 @@ final class MindInterface {
             step = .arriving
         }
         UIView.performWithoutAnimation {
-            mark.removeFromSuperview()
             opening.release()
             window.rootViewController = leadsHome ? home : launch
-            mark.frame = window.bounds
+            dot.frame = window.bounds
             // Above a sheet too: Start rises at once, and so may a conversation.
-            mark.layer.zPosition = 1_000
-            window.addSubview(mark)
-            // The first screen is laid out while the mark is still at rest.
+            dot.layer.zPosition = 1_000
+            window.addSubview(dot)
+            // The first screen is laid out while the dot is still whole.
             window.layoutIfNeeded()
         }
-        mark.leave { [weak self] in
+        // It goes to the system ahead of the dot's moves, which would lose their first moments to it.
+        CATransaction.flush()
+        dot.leave { [weak self] in
             if leadsHome {
                 self?.arrived()
             }

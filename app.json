@@ -6,7 +6,6 @@
   "version": "1.0",
   "build": 4,
   "category": "public.app-category.productivity",
-  "statusBarHidden": false,
   "kitVersion": "4.7.0",
   "motionUsage": "mind. uses device motion to move light across the Kaizōsha logo.",
   "microphoneUsage": "mind. listens so you can tell it what to do on your iPhone.",

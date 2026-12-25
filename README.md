@@ -62,7 +62,7 @@ Then tap Speak. The first time, Setup comes up: choose a model there, allow the 
 | `Shared/Pilot/` | What the app and the Pilot say to each other, compiled into both. |
 | `Tests/`, `UITests/` | Unit tests, and UI tests that open every screen. |
 | `Scripts/` | `generate-project.py`, `pilot`, `check`, and `rehearse.py`, a stand-in for a model. |
-| `Resources/` | The icon (the full stop of mind. with a ring and a ring of beads around it), the privacy manifest and the Settings page. |
+| `Resources/` | The icon (a dot, with cracks so faint that they show only up close), the same dot for the launch screen, the privacy manifest and the Settings page. |
 | `Docs/` | The documentation below. |
 
 ## Documentation

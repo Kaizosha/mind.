@@ -196,12 +196,12 @@ app_settings = dict(
     INFOPLIST_KEY_NSMicrophoneUsageDescription=quoted(APP["microphoneUsage"]),
     INFOPLIST_KEY_NSSpeechRecognitionUsageDescription=quoted(APP["speechUsage"]),
     INFOPLIST_KEY_NSLocalNetworkUsageDescription=quoted(APP["localNetworkUsage"]),
-    INFOPLIST_KEY_UILaunchScreen_Generation="YES",
     INFOPLIST_KEY_UIApplicationSceneManifest_Generation="YES",
     INFOPLIST_KEY_UIApplicationSupportsMultipleScenes="NO",
     INFOPLIST_KEY_ITSAppUsesNonExemptEncryption="NO",
     INFOPLIST_KEY_LSApplicationCategoryType=quoted(APP["category"]),
-    INFOPLIST_KEY_UIStatusBarHidden="YES" if APP.get("statusBarHidden") else "NO",
+    # The launch screen is the first moment of the opening, which keeps the status bar away. Home shows it.
+    INFOPLIST_KEY_UIStatusBarHidden="YES",
     # Every orientation is listed; the kit decides which ones each screen takes.
     INFOPLIST_KEY_UISupportedInterfaceOrientations=quoted("UIInterfaceOrientationPortrait UIInterfaceOrientationLandscapeLeft UIInterfaceOrientationLandscapeRight"),
     INFOPLIST_KEY_UISupportedInterfaceOrientations_iPad=quoted("UIInterfaceOrientationPortrait UIInterfaceOrientationPortraitUpsideDown UIInterfaceOrientationLandscapeLeft UIInterfaceOrientationLandscapeRight"),

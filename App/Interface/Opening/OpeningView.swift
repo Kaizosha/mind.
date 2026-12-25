@@ -1,160 +1,99 @@
 import InterfaceKit
 import UIKit
 
-/// The mark of mind. as it opens the app, on a screen of the screen's own color: a bubble that swells and
-/// settles, sends out its rings and beats twice. It plays where it is first put. Once the app's first screen
-/// is in the window beneath it, it leaves from above that: it is zoomed into, until the screen is inside
-/// the dot.
+/// The dot of mind., as it opens the app: the one on its icon, on a screen of the screen's own color. The launch
+/// screen shows the same picture in the same place, so the dot is there from the first moment. Once the app's
+/// first screen is in the window beneath it, it dissolves: its cracks open, and it comes apart along them into
+/// grains that drift off and are gone.
 ///
-/// Where each part is at each moment is OpeningMotion's to say. The moves are handed to the system whole, so
-/// they run on smoothly while the app is busy making its first screen.
+/// The grains are the dot's own, shared out between a few layers (Dust). Every move is handed to the system whole,
+/// so it runs on smoothly while the app is busy with its first screen.
 final class OpeningView: UIView {
-    /// The widest the mark is drawn, and the share of the window's shorter side it takes.
-    static let widest: CGFloat = 188
-    static let share: CGFloat = 0.46
-
-    /// The screen's color, with a hole in it where the dot is once the mark is leaving.
-    private let curtain = CAShapeLayer()
-    /// The whole mark, which is zoomed into as one.
-    private let mark = CALayer()
-    private let dot = CAShapeLayer()
-    private let ring = CAShapeLayer()
-    private let beads = CAShapeLayer()
-    private var parts: [CAShapeLayer] { [dot, ring, beads] }
-    /// What is still to be felt, or waited for.
-    private var pending: [Task<Void, Never>] = []
+    /// The screen's color, over whatever is in the window beneath.
+    private let curtain = CALayer()
+    private let dot = CALayer()
+    private var picture: CGImage?
+    /// The dot again, in its groups of grains. They lie beneath the whole one until it dissolves.
+    private var grains: [CALayer] = []
+    private var standing: Task<Void, Never>?
     private var isLeaving = false
 
-    /// - Parameter label: What VoiceOver says while the mark plays.
+    /// - Parameter label: What VoiceOver says while the dot stands.
     init(label: String) {
         super.init(frame: .zero)
         backgroundColor = .clear
         isAccessibilityElement = true
         accessibilityLabel = label
-        accessibilityIdentifier = "launch.bubble"
-        curtain.fillRule = .evenOdd
-        ring.fillRule = .evenOdd
-        // Nothing of the mark is drawn until it plays.
-        mark.opacity = 0
+        accessibilityIdentifier = "launch.dot"
         layer.addSublayer(curtain)
-        layer.addSublayer(mark)
-        for part in parts {
-            mark.addSublayer(part)
-        }
-        registerForTraitChanges([UITraitUserInterfaceStyle.self]) { (view: OpeningView, _) in view.color() }
+        layer.addSublayer(dot)
+        draw()
+        registerForTraitChanges([UITraitUserInterfaceStyle.self, UITraitDisplayScale.self]) { (view: OpeningView, _) in view.draw() }
     }
 
     @available(*, unavailable)
     required init?(coder: NSCoder) { fatalError("init(coder:) is not supported") }
 
-    private var side: CGFloat { min(Self.widest, min(bounds.width, bounds.height) * Self.share) }
-    private var middle: CGPoint { CGPoint(x: bounds.midX, y: bounds.midY) }
+    /// The dot in the colors of the moment: black on white, or white on black.
+    private func draw() {
+        let image = UIImage(named: "Dot", in: .main, compatibleWith: traitCollection)
+        guard !isLeaving, let image, image.cgImage !== picture else { return }
+        picture = image.cgImage
+        CATransaction.begin()
+        CATransaction.setDisableActions(true)
+        curtain.backgroundColor = UIColor.systemBackground.resolvedColor(with: traitCollection).cgColor
+        dot.contents = picture
+        dot.bounds = CGRect(origin: .zero, size: image.size)
+        for layer in grains {
+            layer.removeFromSuperlayer()
+        }
+        grains = []
+        CATransaction.commit()
+    }
 
     override func layoutSubviews() {
         super.layoutSubviews()
-        let side = side
         CATransaction.begin()
         CATransaction.setDisableActions(true)
         curtain.frame = bounds
-        if !isLeaving {
-            curtain.path = Self.cover(bounds, openTo: 0, about: middle)
+        for layer in grains + [dot] {
+            layer.position = CGPoint(x: bounds.midX, y: bounds.midY)
         }
-        mark.bounds = CGRect(x: 0, y: 0, width: side, height: side)
-        mark.position = middle
-        for part in parts {
-            part.bounds = mark.bounds
-            part.position = CGPoint(x: side / 2, y: side / 2)
-        }
-        dot.path = Emblem.dotPath(side: side)
-        ring.path = Emblem.ringPath(side: side)
-        beads.path = Emblem.beadsPath(side: side)
-        CATransaction.commit()
-        color()
-    }
-
-    /// One color for the mark and the screen's own behind it, like everything in the kit.
-    private func color() {
-        let ink = UIColor.label.resolvedColor(with: traitCollection).cgColor
-        CATransaction.begin()
-        CATransaction.setDisableActions(true)
-        for part in parts {
-            part.fillColor = ink
-        }
-        curtain.fillColor = UIColor.systemBackground.resolvedColor(with: traitCollection).cgColor
         CATransaction.commit()
     }
 
-    /// The screen's color over all of bounds but a round hole.
-    private static func cover(_ bounds: CGRect, openTo radius: CGFloat, about middle: CGPoint) -> CGPath {
-        let path = CGMutablePath()
-        path.addRect(bounds.insetBy(dx: -1, dy: -1))
-        path.addEllipse(in: CGRect(x: middle.x - radius, y: middle.y - radius, width: radius * 2, height: radius * 2))
-        return path
-    }
+    // MARK: Standing
 
-    // MARK: Playing
-
-    /// Plays once, and calls completion when the mark has come to rest.
+    /// Stands for its moment, and calls completion when the dot can leave. The grains are made meanwhile.
     func play(completion: @escaping @MainActor () -> Void) {
-        layoutIfNeeded()
-        let still = UIAccessibility.isReduceMotionEnabled
+        standing = Task { [weak self] in
+            async let stood: Void? = try? Task.sleep(for: .seconds(OpeningMotion.standing))
+            await self?.grind()
+            await stood
+            guard !Task.isCancelled else { return }
+            completion()
+        }
+    }
+
+    /// Takes the dot apart, off the main thread, and lays its grains beneath it.
+    private func grind() async {
+        guard let picture, !UIAccessibility.isReduceMotionEnabled else { return }
+        let grain = max(1, Int((OpeningMotion.grain * Double(picture.width) / dot.bounds.width).rounded()))
+        let groups = await Task.detached(priority: .userInitiated) {
+            Dust.groups(of: picture, count: OpeningMotion.groups, grain: grain)
+        }.value
+        guard !isLeaving, picture === self.picture else { return }
         CATransaction.begin()
         CATransaction.setDisableActions(true)
-        if !still {
-            CATransaction.setCompletionBlock { MainActor.assumeIsolated { completion() } }
-            let moments = OpeningMotion.moments(over: OpeningMotion.duration)
-            move(dot, through: moments.map { OpeningMotion.dot(at: $0) })
-            move(ring, through: moments.map { OpeningMotion.ring(at: $0) })
-            move(beads, through: moments.map { OpeningMotion.beads(at: $0) })
+        grains = groups.map { group in
+            let layer = CALayer()
+            layer.contents = group
+            layer.bounds = dot.bounds
+            layer.position = dot.position
+            self.layer.insertSublayer(layer, below: dot)
+            return layer
         }
-        mark.opacity = 1
         CATransaction.commit()
-        if still {
-            // Nothing moves. The mark stands long enough to be seen.
-            wait(OpeningMotion.standing) { completion() }
-        } else {
-            feel(.medium, after: OpeningMotion.contact)
-            feel(.light, after: OpeningMotion.echo)
-        }
-    }
-
-    private func move(_ part: CALayer, through poses: [OpeningMotion.Pose]) {
-        // With transparency reduced a part is there or it is not.
-        let solid = UIAccessibility.isReduceTransparencyEnabled
-        // Never nothing: a layer drawn at no size at all has no way back from it.
-        run("transform.scale", poses.map { max($0.scale, 0.001) }, on: part, for: OpeningMotion.duration)
-        run("opacity", poses.map { solid && $0.opacity > 0 ? 1 : $0.opacity }, on: part, for: OpeningMotion.duration)
-        if poses.contains(where: { $0.turn != 0 }) {
-            run("transform.rotation.z", poses.map(\.turn), on: part, for: OpeningMotion.duration)
-        }
-    }
-
-    private func run(_ keyPath: String, _ values: [Any], on layer: CALayer, for seconds: Double) {
-        let animation = CAKeyframeAnimation(keyPath: keyPath)
-        animation.values = values
-        animation.duration = seconds
-        animation.calculationMode = .linear
-        animation.preferredFrameRateRange = CAFrameRateRange(minimum: 80, maximum: 120, preferred: 120)
-        layer.add(animation, forKey: keyPath)
-    }
-
-    /// A beat is felt only while the app is on the screen, and not by someone who has turned it off.
-    private func feel(_ style: UIImpactFeedbackGenerator.FeedbackStyle, after seconds: Double) {
-        guard InterfaceHaptics.isEnabled(.launch) else { return }
-        let generator = UIImpactFeedbackGenerator(style: style, view: self)
-        generator.prepare()
-        wait(seconds) {
-            guard UIApplication.shared.applicationState == .active else { return }
-            generator.impactOccurred()
-        }
-    }
-
-    private func wait(_ seconds: Double, then work: @escaping @MainActor () -> Void) {
-        pending.append(Task { @MainActor in
-            try? await Task.sleep(for: .seconds(seconds))
-            guard !Task.isCancelled else { return }
-            work()
-        })
     }
 
     // MARK: Leaving
@@ -164,21 +103,17 @@ final class OpeningView: UIView {
     func leave(completion: (@MainActor () -> Void)? = nil) {
         guard !isLeaving else { return }
         isLeaving = true
+        standing?.cancel()
         // From here on it is only in the way of what is beneath it, which is touched through it.
         isUserInteractionEnabled = false
         isAccessibilityElement = false
         accessibilityElementsHidden = true
-        for task in pending {
-            task.cancel()
-        }
-        pending = []
         layoutIfNeeded()
         let gone: @MainActor () -> Void = { [weak self] in
             self?.removeFromSuperview()
             completion?()
         }
-        let side = side
-        guard !UIAccessibility.isReduceMotionEnabled, side > 0 else {
+        guard !UIAccessibility.isReduceMotionEnabled, !grains.isEmpty else {
             UIView.animate(withDuration: OpeningMotion.fading) {
                 self.alpha = 0
             } completion: { _ in
@@ -186,27 +121,56 @@ final class OpeningView: UIView {
             }
             return
         }
-        let radius = Emblem.dotRadius(side: side)
-        let cover = hypot(bounds.width, bounds.height) / 2 + 1
-        let fractions = OpeningMotion.moments(over: OpeningMotion.leaving).map { $0 / OpeningMotion.leaving }
-        let zooms = fractions.map { OpeningMotion.zoom(at: $0, dot: radius, cover: cover) }
-        let last = zooms.last ?? 1
-        let bounds = bounds, middle = middle
+        // The dot giving way is felt, softly, while the app is on the screen, by whoever has not turned that off.
+        if InterfaceHaptics.isEnabled(.launch), UIApplication.shared.applicationState == .active {
+            UIImpactFeedbackGenerator(style: .soft, view: self).impactOccurred()
+        }
+        dissolve(then: gone)
+    }
+
+    private func dissolve(then gone: @escaping @MainActor () -> Void) {
         CATransaction.begin()
         CATransaction.setDisableActions(true)
         CATransaction.setCompletionBlock { MainActor.assumeIsolated { gone() } }
-        // Each part is left as it ends, so nothing shows again in the moment before it is taken away.
-        for part in parts {
-            part.opacity = 0
+        // The grains are the dot from here on.
+        dot.isHidden = true
+        curtain.opacity = 0
+        run([change("opacity", from: 1, to: 0, for: OpeningMotion.clearing)], on: curtain)
+        for (group, layer) in grains.enumerated() {
+            let end = CATransform3DMakeAffineTransform(OpeningMotion.end(group, side: dot.bounds.width))
+            let after = OpeningMotion.leaves(group), seconds = OpeningMotion.travelling
+            // Each layer is left as its moves end, so nothing shows again in the moment before it is taken away.
+            layer.transform = end
+            layer.opacity = 0
+            run([
+                change("transform", from: CATransform3DIdentity, to: end, after: after, for: seconds, .easeOut),
+                change("opacity", from: 1, to: 0, after: after, for: seconds),
+            ], on: layer)
         }
-        mark.setAffineTransform(CGAffineTransform(scaleX: last, y: last))
-        curtain.path = Self.cover(bounds, openTo: radius * last, about: middle)
-        run("transform.scale", zooms, on: mark, for: OpeningMotion.leaving)
-        run("opacity", fractions.map { OpeningMotion.dotOpacity(leaving: $0) }, on: dot, for: OpeningMotion.leaving)
-        let fading = fractions.map { OpeningMotion.ringsOpacity(leaving: $0) }
-        run("opacity", fading, on: ring, for: OpeningMotion.leaving)
-        run("opacity", fading, on: beads, for: OpeningMotion.leaving)
-        run("path", zooms.map { Self.cover(bounds, openTo: radius * $0, about: middle) }, on: curtain, for: OpeningMotion.leaving)
         CATransaction.commit()
+    }
+
+    /// Before its turn comes a change holds what it starts from, and afterwards what it ends at.
+    private func change(
+        _ key: String, from start: Any, to end: Any, after delay: Double = 0, for seconds: Double,
+        _ curve: CAMediaTimingFunctionName = .easeInEaseOut
+    ) -> CAAnimation {
+        let change = CABasicAnimation(keyPath: key)
+        change.fromValue = start
+        change.toValue = end
+        change.beginTime = delay
+        change.duration = seconds
+        change.timingFunction = CAMediaTimingFunction(name: curve)
+        change.fillMode = .both
+        return change
+    }
+
+    /// Runs changes of a layer on one clock, which starts when the system has them.
+    private func run(_ changes: [CAAnimation], on layer: CALayer) {
+        let all = CAAnimationGroup()
+        all.animations = changes
+        all.duration = OpeningMotion.dissolving
+        all.preferredFrameRateRange = CAFrameRateRange(minimum: 80, maximum: 120, preferred: 120)
+        layer.add(all, forKey: "dissolve")
     }
 }

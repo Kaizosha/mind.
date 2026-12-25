@@ -36,10 +36,4 @@ final class HomeViewController: UIViewController {
         host.view.layoutIfNeeded()
         host.view.frame = place
     }
-
-    // One switch for the status bar: statusBarHidden in app.json sets UIStatusBarHidden, and every kit
-    // sheet shows the status bar only when the screen beneath it does.
-    override var prefersStatusBarHidden: Bool {
-        Bundle.main.object(forInfoDictionaryKey: "UIStatusBarHidden") as? Bool ?? false
-    }
 }

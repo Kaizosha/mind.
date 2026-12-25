@@ -19,7 +19,6 @@ Only the account's owner can do these.
 | Give a contact for App Review | A version cannot be submitted without a name, a phone number and an email. | Missing. The notes are filled. |
 | Give a reviewer a model | To try it a reviewer needs Apple Intelligence on their device, or a key. A key for them goes in the notes, and is the owner's to make. | Open. |
 | Confirm what was declared | The age rating answers, the content rights answer, the price and the territories were chosen while the listing was filled, as below. They are the owner's statements to Apple. | To confirm. |
-| Look at the icon again | A dot in a ring in a ring of beads, the way a thing that is live is drawn, and close to the glyph Apple uses for Live Photos. The Human Interface Guidelines keep images "confusingly similar" to Apple's symbols out of app icons. | Open. |
 
 ## In App Store Connect now
 

@@ -1,6 +1,6 @@
 # What to Test
 
-mind. 1.0 (5): Setup. The first tap on Speak leads through what it takes to get ready.
+mind. 1.0 (5): a new icon and opening, and Setup, for what it takes to get ready.
 
 This build is the app alone. The part that works other apps, the Pilot, cannot come through TestFlight: a Mac installs it. Without it, everything here works except the last section.
 
@@ -16,6 +16,7 @@ New in this build: Setup
 - Setup is also in Preferences, under Get Help.
 
 Home
+- Open the app from the Home Screen: the dot on its icon dissolves into Home, with no jump.
 - On a new install Start is shown once. After that the app opens on Home, where each conversation is a card. Tap one: it opens where it stopped, and knows what was said.
 - Touch and hold a card: Pin, Rename, Share, Delete. Try search and the arrange button in the bottom bar.
 - Touch and hold the app's icon on the Home Screen: Speak and New Conversation.
