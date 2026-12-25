@@ -61,7 +61,7 @@ Three things send the question to mind.'s own sheet instead, with mind. brought 
 
 iOS keeps the Live Activity open over the top of the screen for a little over six seconds once a question is put in it, whatever is answered and however soon. So after a question asked there, a step that reaches into that part of the screen waits until `Operator.showing` has passed, and steps lower down do not wait. An allowed step is aimed afresh before it is pressed: the screen is read again, without a picture, and the control is found by its label, since the screen may have moved while the person decided. If they went to another app meanwhile, the one being worked is opened again first.
 
-The two answers are told apart by one rule, in the sheet and in the Live Activity alike. Allow is the filled button and Don't Allow the quiet one. `Risk.weight(of:)` reads the control's words, and when the step spends money or destroys something that was kept, Allow is filled in red.
+In the sheet the two answers are the kit's segmented actions, set as an action sheet's are: Don't Allow where Cancel stands, and Allow beside it. The Live Activity cannot hold that control, so it draws Don't Allow quiet and Allow filled. One rule colors both: `Risk.weight(of:)` reads the control's words, and when the step spends money or destroys something that was kept, Allow is red.
 
 An announcement has to name a sound, and has no way to name none. With sounds off it names `Resources/Quiet.wav`, which holds silence. Each question leaves a line in the trace's journal: where it was put, what was answered, and how long that took.
 

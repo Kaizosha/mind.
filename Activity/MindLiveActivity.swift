@@ -89,9 +89,10 @@ private struct Matter: View {
     }
 }
 
-/// A step that waits to be allowed: what it is, and the two answers beneath it. They are told apart by a
-/// rule, the same one the app's own sheet keeps: Don’t Allow is the quiet one and Allow the filled one,
-/// and Allow is filled in red when the step costs money or something that was kept.
+/// A step that waits to be allowed: what it is, and the two answers beneath it. They stand as they do in
+/// the app's own sheet, Don’t Allow first, and are told apart by a rule: Don’t Allow is the quiet one and
+/// Allow the filled one, and Allow is filled in red when the step costs money or something that was kept,
+/// which is when the sheet draws it in red too.
 private struct Question: View {
     var line: String
     /// The name of the question, which each answer carries back.

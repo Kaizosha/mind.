@@ -4,12 +4,12 @@ Every source and test file was read in full, against a list of what machines lik
 
 No code was changed for this. When something here is done, take its line out, and when nothing is left, delete the file.
 
-**803 lines can go**, each counted once: 768 of the 24,595 of code and scripts, and 35 of documents. 46 bugs were found on the way, and one more that is not proved. The first nine let a step that sends, pays or deletes through with nobody asked. Those are mended, so the list begins at 10. Two more of their kind came to light in the mending, 48 and 49, and a trial on an iPhone showed two lesser ones, 50 and 51. The line numbers of those four are of commit `9fd34e6`. The last section is a different list: what would make mind. quicker or cheaper and waits for a trial.
+**798 lines can go**, each counted once: 763 of the 24,595 of code and scripts, and 35 of documents. 46 bugs were found on the way, and one more that is not proved. The first nine let a step that sends, pays or deletes through with nobody asked. Those are mended, so the list begins at 10. Two more of their kind came to light in the mending, 48 and 49, and a trial on an iPhone showed two lesser ones, 50 and 51. The line numbers of those four are of commit `9fd34e6`. The last section is a different list: what would make mind. quicker or cheaper and waits for a trial.
 
 | What it is | Places | Lines | Of these at medium risk |
 |---|---|---|---|
 | Dead code | 33 | 242 | 25 |
-| The same thing twice | 30 | 236 | 67 |
+| The same thing twice | 30 | 231 | 67 |
 | For versions that never were | 10 | 112 | 20 |
 | Options and wrappers nobody needs | 19 | 76 | – |
 | Documents that tell it again, or wrongly | 5 | 35 | – |
@@ -17,12 +17,12 @@ No code was changed for this. When something here is done, take its line out, an
 | Tests that repeat others | 2 | 19 | – |
 | Guards that never fire | 20 | 45 | 1 |
 | Comments | 5 | 2 | – |
-| Together | 134 | 803 | 113 |
+| Together | 134 | 798 | 113 |
 
 | Where | Places | Lines |
 |---|---|---|
 | `Pilot/` | 25 | 188 |
-| `App/Interface/` | 19 | 118 |
+| `App/Interface/` | 19 | 113 |
 | `App/Brain/` | 26 | 106 |
 | `App/` itself | 14 | 76 |
 | `App/Library/` | 7 | 69 |
@@ -182,7 +182,7 @@ Written out in two to four places, which can then disagree.
 | `App/Interface/Pages/PilotPage.swift:54-67` | Following the Pilot’s four properties, written here, in `SetupPage` and in `AppContent`. | 35 | low |
 | `App/Interface/Pages/PilotPage.swift:69-92` | How the Pilot stands, in words that `SetupPage` has too. | 3 | low |
 | `App/Interface/Pages/VoicePage.swift:66-76` | A menu that ticks the choice and makes itself again, written three times. | 17 | low |
-| `App/Interface/Session/KitAction.swift:33-46` | One sizing function and one coordinator, written in `KitAction`, `KitRow` and `BarAction`. | 9 | low |
+| `App/Interface/Session/KitRow.swift:40-43` | One coordinator, written in `KitRow` and `BarAction`. | 4 | low |
 | `App/Library/Sharing.swift:29-54` | Two switches between two enums that have the same five cases. | 21 | low |
 | `App/Phone/Operator.swift:315-342` | Asking the person, refusing, remembering and aiming again, written twice in `flush()`. | 10 | medium |
 | `App/Phone/Operator.swift:368-381` | Finding the nearest thing of a name on a fresh screen, here and in `Planner.retarget`, by different rules. | 3 | medium |
