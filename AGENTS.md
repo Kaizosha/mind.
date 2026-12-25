@@ -42,7 +42,7 @@ It uses simulators named `mind iPhone` and `mind iPad` and makes them when they 
 
 A change to how it works a phone is not done until it has been tried on one: `Scripts/pilot start phone`, then `Scripts/pilot try phone`, then by hand. [Docs/TESTING.md](Docs/TESTING.md) has the hooks for trials.
 
-To have mind. do something in the simulator, `Scripts/pilot start` and then `Scripts/pilot ask "Which iOS is this?"`. It waits for the answer, and prints it with how long each part took. `trace.json`, which it reads, is there only once the work is over.
+To have mind. do something in the simulator, `Scripts/pilot ask "Which iOS is this?"` is all it takes. It starts the Pilot when it is not running, waits for the answer, and prints it with how long each part took.
 
 ## Shipping
 

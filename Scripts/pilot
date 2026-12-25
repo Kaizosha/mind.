@@ -8,7 +8,8 @@
     Scripts/pilot start phone --pilot-only   the Pilot alone, for an iPhone that has mind. from TestFlight
     Scripts/pilot try                 has mind. do one small harmless thing, with a stand-in for the model
     Scripts/pilot try phone           the same on the iPhone, when a simulator was started after it
-    Scripts/pilot ask "Which iOS is this?"   has mind. do that with the model set in it, and tells how it went
+    Scripts/pilot ask "Which iOS is this?"   has mind. do that with the model set in it, and tells how it went;
+                                      in a simulator it starts the Pilot first when it is not running
     Scripts/pilot stop
     Scripts/pilot status
     Scripts/pilot devices
@@ -378,6 +379,14 @@ def start(target, headless=False, pilot_only=False):
     turn = hold()
     if simulated:
         stop_simulator(quiet=True)
+        # What still answers would be taken for the new one, which cannot have the port and ends.
+        for _ in range(10):
+            if not ask_pilot("/status", wait=1):
+                break
+            time.sleep(0.5)
+        else:
+            fail("A Pilot that was not started from here is running on this Mac. Stop it where it was started, in Xcode "
+                 "for one, and run this again. lsof -nP -i :" + str(PORT) + " says which program it is.")
     if not PROJECT.exists():
         run(sys.executable, ROOT / "Scripts" / "generate-project.py")
     if simulated and not device["up"]:
@@ -529,13 +538,18 @@ def in_short(calls):
 
 
 def started(where):
-    """Where the Pilot was started, once it is certain that mind. can be asked for something there."""
+    """Where the Pilot was started, once it is certain that mind. can be asked for something there. In a
+    simulator it is started if it has to be. Nothing is put on an iPhone unless one asks for that."""
     held = record({"phone": "phone", "sim": "simulator"}.get(where))
-    # On an iPhone mind. starts the Pilot itself if it has to. A simulator's has to be up already.
-    if not held or (held["kind"] == "simulator" and not alive(held["pid"])):
-        fail("The Pilot is not running. Start it first with Scripts/pilot start.")
-    if held["kind"] == "phone" and locked(held):
-        fail(held["name"] + " is locked. Unlock it, keep it awake, and run this again.")
+    if not held and where == "phone":
+        fail("The Pilot is not on an iPhone yet. Put it there first with Scripts/pilot start phone.")
+    if held and held["kind"] == "phone":
+        # mind. starts the Pilot itself there if it has to.
+        if locked(held):
+            fail(held["name"] + " is locked. Unlock it, keep it awake, and run this again.")
+    elif not held or not alive(held["pid"]):
+        start(held and held["udid"], headless=True)
+        held = record("simulator")
     return held
 
 

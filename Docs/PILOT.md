@@ -31,7 +31,7 @@ From then on the Mac is not needed. Opening the Pilot's app is all it takes to s
 
 Once started it stays in the background. Swiping it away in the app switcher stops it.
 
-**In a simulator** the Pilot is a test the Mac holds up, and it stops when the Mac sleeps or `Scripts/pilot stop` is run.
+**In a simulator** the Pilot is a test the Mac holds up, and it stops when the Mac sleeps or `Scripts/pilot stop` is run. `try` and `ask` start it when it is not running.
 
 ## When it needs the Mac again
 
