@@ -22,13 +22,16 @@
 #   - One check at a time. A second one waits for the first, and does not build over it. Scripts/pilot
 #     waits too, and is waited for, while it builds.
 #   - One of the two simulators up at a time. After everything both are shut down. After the rest the
-#     iPhone's is left up, because the next run is then seconds and not a minute.
+#     iPhone's is left up, because the next run is then seconds and not a minute. Not so when the build
+#     fails, or the run is stopped, before a simulator it was starting has been used: that one is shut
+#     down again, for starting one takes gigabytes and nothing would be left watching the disk.
 #   - Room for a simulator: with less than MIND_CHECK_ROOM megabytes free, 5000 unless said, the iPad's is
 #     emptied before the iPhone's is started. Nothing but these checks uses it. The iPhone's is never
 #     emptied, because the app is tried by hand on it too.
 #   - A floor under a run: MIND_CHECK_FLOOR megabytes free, 1300 unless said. A run that takes the disk
 #     below it is stopped and says so, before the Mac itself has nothing left to write on, and no
-#     simulator is started within 700 of it.
+#     simulator is started within 700 of it. Both simulators are shut down then: what they hold of
+#     memory the Mac keeps on the disk, and gives back within seconds.
 set -eu
 cd "$(dirname "$0")/.."
 
@@ -42,6 +45,8 @@ ROOM="${MIND_CHECK_ROOM:-5000}"
 FLOOR="${MIND_CHECK_FLOOR:-1300}"
 WORK=""
 STARTING=""
+COMING=""
+WAS_UP=""
 REST_PHONE=""
 REST_PAD=""
 mkdir -p "$DERIVED"
@@ -83,7 +88,10 @@ hold() {
 
 finish() {
     if [ -n "$WORK" ]; then kill "$WORK" 2> /dev/null || true; fi
-    if [ -n "$STARTING" ]; then kill "$STARTING" 2> /dev/null || true; fi
+    if [ -n "$STARTING" ]; then
+        kill "$STARTING" 2> /dev/null || true
+        if [ -z "$WAS_UP" ]; then down "$COMING"; fi
+    fi
     if [ -n "$REST_PAD" ]; then down "$PAD"; fi
     if [ -n "$REST_PHONE" ]; then down "$PHONE"; fi
 }
@@ -136,6 +144,8 @@ step() {
     WORK=""
     if [ -n "$low" ]; then
         printf 'Stopped: the disk fell to %s MB free, under the floor of %s. That is the Mac and not the change: make some room and run it again.\n' "$low" "$FLOOR"
+        REST_PHONE=1
+        REST_PAD=1
         exit 3
     fi
     if [ "$code" -ne 0 ]; then
@@ -162,6 +172,8 @@ tests() {
 
 # Builds everything while the simulator $1 starts. $2 is the other one, as for start.
 ready() {
+    COMING="$1"
+    if up "$1"; then WAS_UP=1; else WAS_UP=""; fi
     start "$1" "$2" &
     STARTING=$!
     step "Building." everything "$1"

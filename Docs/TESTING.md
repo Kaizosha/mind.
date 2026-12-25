@@ -10,7 +10,7 @@ Scripts/check pictures   # a picture of every screen
 Scripts/check rest       # shuts the simulators down
 ```
 
-Everything, the Pilot too, is built once, while the first simulator starts, and the runs that follow only run it. One check runs at a time: a second one waits, and so does `Scripts/pilot start`, which builds into the same folder. A run that ends with exit code 3 was stopped for the Mac's sake, because the disk was nearly full, and says nothing about the change.
+Everything, the Pilot too, is built once, while the first simulator starts, and the runs that follow only run it. One check runs at a time: a second one waits, and so does `Scripts/pilot start`, which builds into the same folder. A run that ends with exit code 3 was stopped for the Mac's sake, because the disk was nearly full, and says nothing about the change. It shuts both simulators down as it goes, which gives back what they held. A simulator that a run was starting is shut down again, too, when the build fails before it was used: starting one takes gigabytes, and with the run over nothing would be watching the disk.
 
 | What | Where | What it covers |
 |---|---|---|
