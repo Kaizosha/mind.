@@ -55,10 +55,13 @@ struct EngineRequest: Sendable {
 }
 
 enum EngineEvent: Sendable, Equatable {
+    /// The model has been reached and is working on its reply.
+    case thinking
     /// A piece of the reply's text, as it is written.
     case text(String)
-    /// The model is thinking before it answers.
-    case thinking
+    /// The asking failed and is made again, so what has come of the reply is void. With no network it is
+    /// offline, and the network is waited for first.
+    case again(offline: Bool)
 }
 
 struct EngineUsage: Sendable, Equatable {
@@ -112,6 +115,8 @@ struct EngineError: LocalizedError, Equatable {
     var status: Int?
     /// Whether asking again could work.
     var retryable = false
+    /// Whether it failed because there was no network. Asking again then works once there is one.
+    var offline = false
     /// Seconds the server asked to wait.
     var retryAfter: Double?
 

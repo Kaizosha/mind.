@@ -128,21 +128,37 @@ struct LiveTransport: HTTPTransport {
 }
 
 enum Attempts {
-    /// Runs work, and runs it again after a pause when it fails in a way that asking again can cure. Work is
-    /// told which attempt this is. It is not run again once it reports that part of an answer has been shown.
+    /// Runs work, and runs it again when it fails in a way that asking again can cure: three times in all,
+    /// with a pause before each. With no network it is the network that is waited for, and for as long as
+    /// patience lasts, so that a lift or a tunnel costs its own length and not the whole task. The engine's
+    /// events tell of each time, for whoever showed something of the reply that failed.
     static func run<Value: Sendable>(
-        limit: Int = 3,
-        _ work: @Sendable (_ attempt: Int, _ shown: @escaping @Sendable () -> Void) async throws -> Value
+        patience: Duration = .seconds(60),
+        events: @Sendable (EngineEvent) -> Void,
+        _ work: @Sendable () async throws -> Value
     ) async throws -> Value {
-        var attempt = 0
+        var failures = 0
+        var offlineSince: ContinuousClock.Instant?
         while true {
-            let shown = Flag()
             do {
-                return try await work(attempt) { shown.raise() }
-            } catch let error as EngineError where error.retryable && attempt + 1 < limit && !shown.isRaised {
-                let pause = min(error.retryAfter ?? (0.8 * pow(2.5, Double(attempt))), 20)
+                let value = try await work()
+                // The stream of a reply that is called off just ends, and what had come of it can look whole.
+                try Task.checkCancellation()
+                return value
+            } catch let error as EngineError where error.retryable {
+                var pause = 1.0
+                if error.offline {
+                    let since = offlineSince ?? .now
+                    guard since.duration(to: .now) < patience else { throw error }
+                    offlineSince = since
+                } else {
+                    failures += 1
+                    guard failures < 3 else { throw error }
+                    offlineSince = nil
+                    pause = min(error.retryAfter ?? 0.8 * pow(2.5, Double(failures - 1)), 20)
+                }
+                events(.again(offline: error.offline))
                 try await Task.sleep(for: .seconds(pause))
-                attempt += 1
             }
         }
     }
@@ -158,7 +174,10 @@ enum Attempts {
             }
             let retryable = [.timedOut, .networkConnectionLost, .cannotConnectToHost, .dnsLookupFailed, .notConnectedToInternet]
                 .contains(error.code)
-            return EngineError(message: explain(error), retryable: retryable)
+            // For a computer nearby the same code can mean that iOS keeps mind. off the local network, which
+            // no waiting cures.
+            let offline = error.code == .notConnectedToInternet && !isNearby(error.failingURL?.host ?? "")
+            return EngineError(message: explain(error), retryable: retryable, offline: offline)
         }
         return EngineError(message: error.localizedDescription)
     }
@@ -191,23 +210,5 @@ enum Attempts {
                 || (first == 169 && second == 254)
         }
         return name.hasSuffix(".local") || !name.contains(".")
-    }
-}
-
-/// A switch that can be thrown from any thread.
-final class Flag: @unchecked Sendable {
-    private let lock = NSLock()
-    private var raised = false
-
-    var isRaised: Bool {
-        lock.lock()
-        defer { lock.unlock() }
-        return raised
-    }
-
-    func raise() {
-        lock.lock()
-        raised = true
-        lock.unlock()
     }
 }

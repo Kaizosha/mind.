@@ -124,15 +124,52 @@ struct ChatEngineTests {
         #expect(try transport.body(0)["tools"] == nil)
     }
 
+    @Test func aTaskOutlastsALostNetwork() async throws {
+        let transport = ScriptedTransport([
+            .init(lost: .networkConnectionLost, body: #"data: {"choices":[{"delta":{"content":"Hel"}}]}"# + "\n\n"),
+            .init(lost: .notConnectedToInternet, body: ""),
+            .init(body: #"data: {"choices":[{"delta":{"content":"Hello"},"finish_reason":"stop"}]}"# + "\n\n"),
+        ])
+        let engine = ChatEngine(base: URL(string: "https://example.com/v1")!, key: "", model: "m", transport: transport)
+        let told = Heard()
+        let reply = try await engine.reply(to: EngineRequest(system: "s", tools: [], turns: [.person("Hi", screen: nil)])) { told.add("\($0)") }
+        #expect(reply.text == "Hello")
+        #expect(told.all == ["thinking", "text(\"Hel\")", "again(offline: false)", "again(offline: true)", "thinking", "text(\"Hello\")"])
+    }
+
+    @Test func whatHadComeOfAReplyThatIsCalledOffIsNotTakenForAllOfIt() async {
+        let call = #"data: {"choices":[{"delta":{"content":"On it.","tool_calls":[{"index":0,"id":"c1","function":{"name":"tap","arguments":"{}"}}]}}]}"#
+        let engine = ChatEngine(base: URL(string: "https://example.com/v1")!, key: "", model: "m", transport: ScriptedTransport([.init(ends: false, body: call + "\n\n")]))
+        let (shown, show) = AsyncStream<Void>.makeStream()
+        let asking = Task {
+            try await engine.reply(to: EngineRequest(system: "s", tools: [], turns: [.person("Hi", screen: nil)])) { event in
+                if case .text = event { show.yield() }
+            }
+        }
+        for await _ in shown { break }
+        asking.cancel()
+        await #expect(throws: CancellationError.self) { try await asking.value }
+    }
+
+    @Test func theNetworkIsNotWaitedForForever() async {
+        let offline = EngineError(message: "Offline.", retryable: true, offline: true)
+        await #expect(throws: offline) {
+            try await Attempts.run(patience: .zero, events: { _ in }) { () -> Int in throw offline }
+        }
+    }
+
     @Test func aServerOnTheSameNetworkThatCannotBeReachedIsNamed() {
         let nearby = URLError(.notConnectedToInternet, userInfo: [NSURLErrorFailingURLErrorKey: URL(string: "http://10.0.0.5:11434/v1/chat/completions")!])
         let message = (Attempts.failure(from: nearby) as? EngineError)?.message ?? ""
         #expect(message.hasPrefix("mind. could not reach 10.0.0.5."))
         #expect(message.contains("Local Network"))
         #expect((Attempts.failure(from: nearby) as? EngineError)?.retryable == true)
+        // It may be iOS that keeps mind. from it, so it is not waited for as the network is.
+        #expect((Attempts.failure(from: nearby) as? EngineError)?.offline == false)
 
         let hosted = URLError(.notConnectedToInternet, userInfo: [NSURLErrorFailingURLErrorKey: URL(string: "https://api.openai.com/v1/chat/completions")!])
         #expect((Attempts.failure(from: hosted) as? EngineError)?.message == hosted.localizedDescription)
+        #expect((Attempts.failure(from: hosted) as? EngineError)?.offline == true)
 
         let refused = URLError(.badServerResponse, userInfo: [NSURLErrorFailingURLErrorKey: URL(string: "http://10.0.0.5:11434/v1/chat/completions")!])
         #expect((Attempts.failure(from: refused) as? EngineError)?.message == refused.localizedDescription)

@@ -6,6 +6,10 @@ final class ScriptedTransport: HTTPTransport, @unchecked Sendable {
     struct Answer {
         var status = 200
         var headers: [String: String] = [:]
+        /// How the connection fails, when it does: after the body, or before anything with no body.
+        var lost: URLError.Code?
+        /// Whether the reply comes to an end. One that does not is waited on until it is called off.
+        var ends = true
         var body: String
     }
 
@@ -33,11 +37,16 @@ final class ScriptedTransport: HTTPTransport, @unchecked Sendable {
             asked.append(request)
             return answers.isEmpty ? Answer(status: 500, body: "no more answers") : answers.removeFirst()
         }
+        if let lost = answer.lost, answer.body.isEmpty {
+            throw URLError(lost)
+        }
         let lines = AsyncThrowingStream<String, Error> { continuation in
             for line in answer.body.components(separatedBy: "\n") {
                 continuation.yield(line)
             }
-            continuation.finish()
+            if answer.ends {
+                continuation.finish(throwing: answer.lost.map { URLError($0) })
+            }
         }
         return HTTPReply(status: answer.status, headers: answer.headers, lines: lines)
     }

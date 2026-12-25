@@ -20,21 +20,22 @@ struct ChatEngine: Engine {
     func reply(to request: EngineRequest, events: @escaping @Sendable (EngineEvent) -> Void) async throws -> EngineReply {
         let call = urlRequest(for: request)
         let transport = transport
-        return try await Attempts.run { _, shown in
+        return try await Attempts.run(events: events) {
             do {
                 let answer = try await transport.open(call)
                 guard (200..<300).contains(answer.status) else {
                     throw Self.failure(status: answer.status, headers: answer.headers, body: await answer.text())
                 }
+                events(.thinking)
                 var parser = ServerEventParser()
                 var assembler = ChatAssembler()
                 for try await line in answer.lines {
                     if let event = parser.take(line) {
-                        try Self.feed(event, to: &assembler, shown: shown, events: events)
+                        try Self.feed(event, to: &assembler, events: events)
                     }
                 }
                 if let event = parser.finish() {
-                    try Self.feed(event, to: &assembler, shown: shown, events: events)
+                    try Self.feed(event, to: &assembler, events: events)
                 }
                 return try assembler.reply()
             } catch {
@@ -43,19 +44,9 @@ struct ChatEngine: Engine {
         }
     }
 
-    private static func feed(
-        _ event: ServerEvent,
-        to assembler: inout ChatAssembler,
-        shown: @Sendable () -> Void,
-        events: @Sendable (EngineEvent) -> Void
-    ) throws {
-        guard event.data != "[DONE]", let data = try? JSON(parsing: event.data) else { return }
-        for piece in try assembler.take(data) {
-            if case .text = piece {
-                shown()
-            }
-            events(piece)
-        }
+    private static func feed(_ event: ServerEvent, to assembler: inout ChatAssembler, events: @Sendable (EngineEvent) -> Void) throws {
+        guard event.data != "[DONE]", let data = try? JSON(parsing: event.data), let piece = try assembler.take(data) else { return }
+        events(.text(piece))
     }
 
     func urlRequest(for request: EngineRequest) -> URLRequest {
@@ -211,7 +202,8 @@ struct ChatAssembler {
     private var finish: String?
     private var usage = EngineUsage()
 
-    mutating func take(_ data: JSON) throws -> [EngineEvent] {
+    /// Takes one event of the stream and gives the piece of the reply's text that was in it.
+    mutating func take(_ data: JSON) throws -> String? {
         if let error = data["error"], !error.isNull {
             throw EngineError(message: error["message"]?.string ?? error.string ?? "The server reported an error.")
         }
@@ -220,18 +212,13 @@ struct ChatAssembler {
             usage.output = counts["completion_tokens"]?.int ?? usage.output
             usage.cached = counts["prompt_tokens_details"]?["cached_tokens"]?.int ?? usage.cached
         }
-        guard let choice = data["choices"]?[0] else { return [] }
+        guard let choice = data["choices"]?[0] else { return nil }
         if let reason = choice["finish_reason"]?.string {
             finish = reason
         }
-        guard let delta = choice["delta"] else { return [] }
-        var events: [EngineEvent] = []
-        if let piece = delta["content"]?.string, !piece.isEmpty {
-            text += piece
-            events.append(.text(piece))
-        } else if let thought = delta["reasoning"]?.string ?? delta["reasoning_content"]?.string, !thought.isEmpty {
-            events.append(.thinking)
-        }
+        guard let delta = choice["delta"] else { return nil }
+        let piece = delta["content"]?.string ?? ""
+        text += piece
         for call in delta["tool_calls"]?.array ?? [] {
             let index = call["index"]?.int ?? 0
             let id = call["id"]?.string ?? ""
@@ -257,7 +244,7 @@ struct ChatAssembler {
                 slots[position].arguments += arguments.string ?? arguments.text
             }
         }
-        return events
+        return piece.isEmpty ? nil : piece
     }
 
     func reply() throws -> EngineReply {

@@ -9,7 +9,7 @@ final class Agent {
         case idle
         /// Waiting for the model.
         case thinking
-        /// Doing something on the phone. The words say what.
+        /// Doing something on the phone, or waiting for the network. The words say what.
         case acting(String)
         /// Waiting for the person to allow a step.
         case asking(Approval)
@@ -149,7 +149,7 @@ final class Agent {
             waiting.append(text)
             if phase == .paused {
                 resume()
-            } else if phase == .thinking, let asking {
+            } else if let asking {
                 // What the model is working out is out of date already. It is asked again, with these words.
                 interrupted = true
                 asking.cancel()
@@ -487,24 +487,36 @@ final class Agent {
         } catch {
             feed.finish()
             await showing.value
-            if let draft {
-                entries.removeAll { $0.id == draft }
-                self.draft = nil
-            }
+            dropDraft()
             throw error
         }
     }
 
     private func hear(_ event: EngineEvent) {
-        guard case .text(let piece) = event, !piece.isEmpty, !forgotten else { return }
-        if let draft, let index = entries.lastIndex(where: { $0.id == draft }) {
-            entries[index].text += piece
-        } else {
-            let entry = Entry(kind: .reply, text: piece)
-            entries.append(entry)
-            draft = entry.id
+        guard !forgotten else { return }
+        switch event {
+        case .thinking:
+            phase = .thinking
+        case .text(let piece):
+            if let draft, let index = entries.lastIndex(where: { $0.id == draft }) {
+                entries[index].text += piece
+            } else {
+                let entry = Entry(kind: .reply, text: piece)
+                entries.append(entry)
+                draft = entry.id
+            }
+            heard(piece)
+        case .again(let offline):
+            dropDraft()
+            phase = offline ? .acting("Waiting for the network") : .thinking
         }
-        heard(piece)
+    }
+
+    /// Takes back what was shown of a reply that will not be finished.
+    private func dropDraft() {
+        guard let draft else { return }
+        entries.removeAll { $0.id == draft }
+        self.draft = nil
     }
 
     /// Replaces what was shown as it came with the reply as it ended up.

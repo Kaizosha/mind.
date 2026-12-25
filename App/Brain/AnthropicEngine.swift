@@ -38,21 +38,22 @@ struct AnthropicEngine: Engine {
         let call = urlRequest(for: request)
         let model = model
         let transport = transport
-        return try await Attempts.run { _, shown in
+        return try await Attempts.run(events: events) {
             do {
                 let answer = try await transport.open(call)
                 guard (200..<300).contains(answer.status) else {
                     throw Self.failure(status: answer.status, headers: answer.headers, body: await answer.text())
                 }
+                events(.thinking)
                 var parser = ServerEventParser()
                 var assembler = AnthropicAssembler()
                 for try await line in answer.lines {
                     if let event = parser.take(line) {
-                        try Self.feed(event, to: &assembler, shown: shown, events: events)
+                        try Self.feed(event, to: &assembler, events: events)
                     }
                 }
                 if let event = parser.finish() {
-                    try Self.feed(event, to: &assembler, shown: shown, events: events)
+                    try Self.feed(event, to: &assembler, events: events)
                 }
                 return try assembler.reply(askedFor: model)
             } catch {
@@ -73,19 +74,9 @@ struct AnthropicEngine: Engine {
         }
     }
 
-    private static func feed(
-        _ event: ServerEvent,
-        to assembler: inout AnthropicAssembler,
-        shown: @Sendable () -> Void,
-        events: @Sendable (EngineEvent) -> Void
-    ) throws {
-        guard let data = try? JSON(parsing: event.data) else { return }
-        for piece in try assembler.take(data) {
-            if case .text = piece {
-                shown()
-            }
-            events(piece)
-        }
+    private static func feed(_ event: ServerEvent, to assembler: inout AnthropicAssembler, events: @Sendable (EngineEvent) -> Void) throws {
+        guard let data = try? JSON(parsing: event.data), let piece = try assembler.take(data) else { return }
+        events(.text(piece))
     }
 
     func urlRequest(for request: EngineRequest) -> URLRequest {
@@ -273,8 +264,8 @@ struct AnthropicAssembler {
     private var usage = EngineUsage()
     private var servedBy: String?
 
-    /// Takes one event of the stream and gives what there is to show for it.
-    mutating func take(_ data: JSON) throws -> [EngineEvent] {
+    /// Takes one event of the stream and gives the piece of the reply's text that was in it.
+    mutating func take(_ data: JSON) throws -> String? {
         switch data["type"]?.string {
         case "message_start":
             servedBy = data["message"]?["model"]?.string
@@ -282,10 +273,6 @@ struct AnthropicAssembler {
         case "content_block_start":
             guard let index = data["index"]?.int, let block = data["content_block"] else { break }
             blocks[index] = block
-            let type = block["type"]?.string
-            if type == "thinking" || type == "redacted_thinking" {
-                return [.thinking]
-            }
         case "content_block_delta":
             guard let index = data["index"]?.int, let delta = data["delta"], var block = blocks[index] else { break }
             switch delta["type"]?.string {
@@ -293,7 +280,7 @@ struct AnthropicAssembler {
                 let piece = delta["text"]?.string ?? ""
                 block.set("text", to: .string((block["text"]?.string ?? "") + piece))
                 blocks[index] = block
-                return piece.isEmpty ? [] : [.text(piece)]
+                return piece.isEmpty ? nil : piece
             case "thinking_delta":
                 block.set("thinking", to: .string((block["thinking"]?.string ?? "") + (delta["thinking"]?.string ?? "")))
                 blocks[index] = block
@@ -333,7 +320,7 @@ struct AnthropicAssembler {
         default:
             break
         }
-        return []
+        return nil
     }
 
     private mutating func read(_ counts: JSON?) {

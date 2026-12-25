@@ -6,6 +6,8 @@ import Testing
 final class ScriptedEngine: Engine, @unchecked Sendable {
     enum Step {
         case reply(EngineReply, pieces: [String] = [])
+        /// Loses the network part of the way through its reply, and is asked again once it is told to go on.
+        case offline(EngineReply, pieces: [String], until: AsyncStream<Void>)
         case failure(EngineError)
         /// Never answers. Only stopping the work ends it.
         case hang
@@ -36,6 +38,15 @@ final class ScriptedEngine: Engine, @unchecked Sendable {
             for piece in pieces {
                 events(.text(piece))
             }
+            return reply
+        case .offline(let reply, let pieces, let back):
+            for piece in pieces {
+                events(.text(piece))
+            }
+            events(.again(offline: true))
+            for await _ in back { break }
+            events(.thinking)
+            events(.text(reply.text))
             return reply
         case .failure(let error):
             throw error
@@ -170,6 +181,19 @@ struct AgentTests {
         #expect(kit.engine.requests[1].turns.count == 1)
         #expect(kit.agent.entries.map(\.kind) == [.person, .person, .reply])
         #expect(kit.agent.laps.map(\.what).contains("model, called off"))
+    }
+
+    @Test func whatWasShownOfAReplyGoesWhenTheNetworkDoes() async {
+        let (back, network) = AsyncStream<Void>.makeStream()
+        let kit = Kit([.offline(.says("Settings is open."), pieces: ["Settings", " is"], until: back)])
+        kit.agent.send("Open Settings")
+        await Self.until { kit.agent.phase == .acting("Waiting for the network") }
+        #expect(kit.agent.phase == .acting("Waiting for the network"))
+        #expect(kit.agent.entries.map(\.text) == ["Open Settings"])
+        network.yield()
+        await kit.agent.finish()
+        #expect(kit.endings == [.answered("Settings is open.")])
+        #expect(kit.agent.entries.map(\.text) == ["Open Settings", "Settings is open."])
     }
 
     @Test func wordsSaidAfterAStepGoWithItsResults() async {

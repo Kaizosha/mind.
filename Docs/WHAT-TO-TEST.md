@@ -24,6 +24,9 @@ Voice
 - Tap Speak and ask a question aloud. The dot after "mind" moves with your voice. Ask a second without tapping anything. Talk over an answer: it should stop and listen.
 - Stay quiet for half a minute: it rests. Say "mind, are you there?" and it should wake.
 
+A lost network
+- Ask a question and turn on Airplane Mode in Control Center before the answer comes. mind. says Waiting for the network. Turn it off within a minute: the answer comes, with nothing asked twice.
+
 Pausing
 - Tap Speak, then go to the Home Screen. Touch and hold the Dynamic Island, or look at the Lock Screen: mind. says "listening" and has Mic Off.
 - Tap Mic Off: the activity stays and says paused, with Mic On and a cross. Mic On should carry on without the app opening. If it says "open mind. to turn it on", open the app, and please say whether the iPhone was locked.
