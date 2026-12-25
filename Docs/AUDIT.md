@@ -4,7 +4,7 @@ Every source and test file was read in full, against a list of what machines lik
 
 No code was changed for this. When something here is done, take its line out, and when nothing is left, delete the file.
 
-**835 lines can go**, each counted once: 768 of the 24,595 of code and scripts, and 67 of documents. 46 bugs were found on the way, and one more that is not proved. The first nine let a step that sends, pays or deletes through with nobody asked. Those are mended, so the list begins at 10. The last section is a different list: what would make mind. quicker or cheaper and waits for a trial.
+**835 lines can go**, each counted once: 768 of the 24,595 of code and scripts, and 67 of documents. 46 bugs were found on the way, and one more that is not proved. The first nine let a step that sends, pays or deletes through with nobody asked. Those are mended, so the list begins at 10. Two more of their kind came to light in the mending, 48 and 49. The last section is a different list: what would make mind. quicker or cheaper and waits for a trial.
 
 | What it is | Places | Lines | Of these at medium risk |
 |---|---|---|---|
@@ -40,6 +40,13 @@ Low risk: nothing anyone sees changes, and the checks cover it. Medium: it touch
 ## Bugs
 
 The worst come first. The word at the end is the risk of mending it.
+
+### It does something nobody allowed
+
+These two were seen while the first nine were mended. Their line numbers are those of commit `9fd34e6`.
+
+48. **A long swipe across a row does the row’s last action, with no tap to ask about.** In Mail, Messages or Notes that is often Delete or Archive, the tool is offered for “swiping a row sideways for its actions”, and a swipe is never looked at first. Keep a sideways swipe that begins on a row short enough to show the row’s buttons and no more: tapping one of them is asked about already. `App/Phone/Toolbox.swift:298`, `Pilot/Automation.swift:64`. Medium.
+49. **A tap at a place on Siri’s own window cannot be looked at.** The Pilot cannot read that window, so its look finds nothing under the finger and the tap lands, on a Send that Siri is showing for one. What Siri was asked has been allowed by then, which is why this is the lesser of the two. Hold a tap at a place while Siri’s window is up. `Pilot/Observer.swift:477`, `Pilot/Observer.swift:509`. Medium.
 
 ### It goes on after Stop, or tells what was not so
 
