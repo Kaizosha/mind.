@@ -328,6 +328,17 @@ final class Agent {
         // The app that longer words begin with, as "Open Settings and turn on Wi-Fi" does.
         var first = made.opensPlainly ? AppDirectory.begun(by: Name.calls(text) ?? text) : nil
         var steps = 0
+        if made.opensPlainly, let answer = AppleBrief.clock(Name.calls(text) ?? text, now: now()) {
+            // The phone's own clock settles this. No screen is read for it and no model is asked.
+            turns.append(.person(said + "\n\n" + Prompt.moment(device: deviceName, system: systemName), screen: nil))
+            turns.append(.model(text: answer, calls: [], provider: nil))
+            settle(answer)
+            if waiting.isEmpty {
+                return .answered(answer)
+            }
+            said = waiting.joined(separator: "\n")
+            waiting = []
+        }
         conversation: while true {
             // A turn of the person's: what they said, and the screen as it is.
             var screen: ScreenView?

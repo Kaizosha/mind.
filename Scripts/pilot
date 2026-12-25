@@ -575,8 +575,10 @@ def ask_mind(task, where=None, minutes=10):
     for lap in trace["laps"]:
         times, seconds = spent.get(lap["what"], (0, 0))
         spent[lap["what"]] = (times + 1, seconds + lap["seconds"])
+    parts = ", ".join("%s %.1f in %d" % (what, seconds, times) for what, (times, seconds) in spent.items())
+    # An answer mind. gives by itself, such as the time, has no part to it.
     say("%.1f seconds: " % sum(seconds for _, seconds in spent.values())
-        + ", ".join("%s %.1f in %d" % (what, seconds, times) for what, (times, seconds) in spent.items()) + ".")
+        + (parts or "no screen was read and no model was asked") + ".")
     say("%s: %d tokens in, %d of them cached, and %d out." % (
         trace["model"], trace["tokens"]["input"], trace["tokens"]["cached"], trace["tokens"]["output"]))
     if not trace["ending"].startswith("answered"):

@@ -156,6 +156,7 @@ import Testing
         let then = Date(timeIntervalSince1970: 1_798_000_000)
         #expect(AppleBrief.clock("What time is it?", now: then) == "It is \(then.formatted(date: .omitted, time: .shortened)).")
         #expect(AppleBrief.clock("what's the time now", now: then) != nil)
+        #expect(AppleBrief.clock("What’s the time?", now: then) != nil)
         #expect(AppleBrief.clock("What day is it today?", now: then) == "Today is \(then.formatted(date: .complete, time: .omitted)).")
         #expect(AppleBrief.clock("what is today's date", now: then) != nil)
         // Anything more than the bare question is the phone's to answer.

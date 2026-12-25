@@ -189,9 +189,11 @@ struct AppleBrief: Equatable, @unchecked Sendable {
     nonisolated(unsafe) private static let whatDay = #/^(?:and |so |hey |ok |okay )?(?:what (?:day|date) is it|what(?:'s|s| is) the (?:date|day)|what(?:'s|s| is) today'?s date)(?: today| now| please)?[?.!]?$/#
 
     /// The answer to a question about the time or the day, which needs nothing from the phone's screen. A
-    /// small model sent to find it out goes looking through the phone for a clock.
+    /// small model sent to find it out goes looking through the phone for a clock, and a large one is
+    /// waited for and paid for. `Agent` gives this answer before any model is asked.
     static func clock(_ asked: String, now: Date = .now) -> String? {
-        let asked = asked.lowercased().trimmed
+        // The iPhone's keyboard writes "what’s" with a curly apostrophe.
+        let asked = asked.lowercased().trimmed.replacingOccurrences(of: "’", with: "'")
         if asked.firstMatch(of: whatTime) != nil {
             return "It is \(now.formatted(date: .omitted, time: .shortened))."
         }

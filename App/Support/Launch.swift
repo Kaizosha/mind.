@@ -46,7 +46,8 @@ import Foundation
 ///     MIND_DEAF=1                    the room is not heard at all, only the words put in: nothing that
 ///                                        is said near the iPhone during the trial is taken
 ///     MIND_PLAYS="5:what time is it" says these words out of the iPhone's own speaker in a voice that is
-///                                        not mind's, to find out whether the microphone hears the speaker
+///                                        not mind's, to find out whether the microphone hears the speaker;
+///                                        the time is told from the phone's clock, so no model is asked
 ///     MIND_ECHO=session|voice|apart|none
 ///                                        how mind's own voice is kept out of the microphone
 ///     MIND_AFTER=name|everything|close   what an open microphone does after a quiet spell

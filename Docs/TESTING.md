@@ -68,7 +68,7 @@ Set in the environment when the app is launched, by Xcode, `simctl` or `devicect
 | `MIND_SOUNDS=0` | No sounds on waking and resting, and a question announced in the Live Activity comes silently. |
 | `MIND_DEAF=1` | The room is not heard at all, only words put in with `MIND_HEARS`. |
 | `MIND_HEARS="2:mind, open the Clock"` | Takes these words as if said that many seconds in, through the same road as the microphone's. |
-| `MIND_PLAYS="5:what time is it"` | Says these words out of the iPhone's own speaker, to try the whole chain of sound. |
+| `MIND_PLAYS="5:what time is it"` | Says these words out of the iPhone's own speaker, to try the whole chain of sound. mind. answers this one from the phone's clock, so it asks no model. |
 | `MIND_AFTER`, `MIND_LINGER`, `MIND_GATE`, `MIND_ECHO` | The quiet spell, its length, the voice gate, and how the echo is kept out. |
 | `MIND_TRACE=1` | Writes `Documents/trace.json` after each request. Its journal has a line for each trip to the Pilot, and one for each question: where it was put, what was answered, and how long that took. |
 | `MIND_ASKS="Tap “Send”\|Messages"` | Shows the question asked before a risky step, with nothing behind it, to check that screen. Debug builds only. |

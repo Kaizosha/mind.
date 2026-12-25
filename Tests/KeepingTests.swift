@@ -211,16 +211,16 @@ struct KeepingTests {
     @Test func whatIsAskedIsKept() async {
         let hub = hub()
         #expect(hub.library.talks.isEmpty)
-        await ask(hub, "What time is it?")
+        await ask(hub, "Which planet is the largest?")
         #expect(hub.library.talks.count == 1)
         let kept = hub.library.talks[0]
         #expect(kept.id == hub.talk.id)
-        #expect(kept.title == "What time is it?")
+        #expect(kept.title == "Which planet is the largest?")
         #expect(kept.lines.map(\.kind) == [.person, .problem])
         #expect(kept.endedInTrouble)
 
         // It grows in place.
-        await ask(hub, "And the date?")
+        await ask(hub, "And the smallest?")
         #expect(hub.library.talks.count == 1)
         #expect(hub.library.talks[0].asked == 2)
         #expect(hub.library.talks[0].changed >= kept.changed)
@@ -308,7 +308,7 @@ struct KeepingTests {
 
     @Test func withKeepingOffNothingIsKept() async {
         let hub = hub(keeps: false)
-        await ask(hub, "What time is it?")
+        await ask(hub, "Which planet is the largest?")
         hub.startOver()
         #expect(hub.library.talks.isEmpty)
     }

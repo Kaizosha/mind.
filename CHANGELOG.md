@@ -15,6 +15,7 @@
 - What had arrived of an answer when you stopped it, or said something more, is never acted on.
 - "Open Maps", and nothing more, is done at once. No model is waited for or paid for.
 - "Open Settings and turn on Dark Mode" opens Settings at once, and the model starts from there. It used to be asked first, only to say that Settings should be opened.
+- "What time is it?" and "What day is it?" are answered from the iPhone's own clock, at once, whichever model is chosen. "What’s the time?" as the keyboard writes it is understood too.
 - A conversation taken up again after more than an hour goes on from what was said in it. The old screens are not sent again, which is quicker and costs less.
 - The line to the model is opened as you begin to type or say its name, and not when you have finished.
 - After a conversation closes, VoiceOver and Voice Control find what is on Home where it is. They looked some thirty points too low.

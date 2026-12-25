@@ -314,6 +314,42 @@ struct AgentTests {
         #expect(kit.engine.requests.count == 1)
     }
 
+    @Test func theTimeIsToldWithoutAModelOrThePhone() async {
+        let kit = Kit([.reply(.says("Nine hours ahead."))], opensPlainly: true)
+        let then = Date(timeIntervalSince1970: 1_800_000_000)
+        kit.agent.now = { then }
+        kit.agent.send("Hey mind, what time is it?")
+        await kit.agent.finish()
+        let told = "It is \(then.formatted(date: .omitted, time: .shortened))."
+        #expect(kit.endings == [.answered(told)])
+        #expect(kit.engine.requests.isEmpty)
+        #expect(kit.pilot.requests.isEmpty)
+        #expect(kit.agent.entries.map(\.text) == ["Hey mind, what time is it?", told])
+
+        // The model hears of it with the next thing that is asked.
+        kit.agent.send("And in Tokyo?")
+        await kit.agent.finish()
+        #expect(kit.endings.last == .answered("Nine hours ahead."))
+        let turns = kit.engine.requests[0].turns
+        #expect(turns.count == 3)
+        guard case .person(let said, nil) = turns[0] else {
+            Issue.record("The first turn is not the person's, or carries a screen.")
+            return
+        }
+        #expect(said.hasPrefix("Hey mind, what time is it?\n\n(It is "))
+        #expect(turns[1] == .model(text: told, calls: [], provider: nil))
+    }
+
+    /// What the clock does not settle, and everything where this is not switched on, is for the model.
+    @Test(arguments: ["What time is it in Tokyo?", "What time is my alarm set for?", "not switched on"])
+    func whatTheClockDoesNotSettleGoesToTheModel(_ words: String) async {
+        let kit = Kit([.reply(.says("Asked."))], opensPlainly: words != "not switched on")
+        kit.agent.send(words == "not switched on" ? "What time is it?" : words)
+        await kit.agent.finish()
+        #expect(kit.endings == [.answered("Asked.")])
+        #expect(kit.engine.requests.count == 1)
+    }
+
     /// "Open Settings and …": the app is opened before the model is asked, and the model begins with its screen.
     @Test func theAppThatLongerWordsBeginWithIsOpenedFirst() async {
         let kit = Kit([.reply(.says("General is there."))], opensPlainly: true)
