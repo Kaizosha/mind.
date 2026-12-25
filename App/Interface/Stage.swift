@@ -20,6 +20,8 @@ final class Stage {
     var sheet: Sheet?
     /// What comes up once the sheet that is up has gone.
     @ObservationIgnored private var next: Sheet?
+    /// Called when a sheet has gone and Home is in full view again.
+    @ObservationIgnored var uncovered: () -> Void = {}
     /// What the person set out to do when Setup came up. It is done when they go on from Setup.
     @ObservationIgnored private var afterSetup: (@MainActor () -> Void)?
 
@@ -35,7 +37,10 @@ final class Stage {
 
     /// A sheet has closed, however it was closed. What was waiting for it comes up.
     func closed() {
-        guard let next else { return }
+        guard let next else {
+            uncovered()
+            return
+        }
         self.next = nil
         sheet = next
     }

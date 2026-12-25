@@ -19,6 +19,7 @@ Home
 - On a new install Start is shown once. After that the app opens on Home, where each conversation is a card. Tap one: it opens where it stopped, and knows what was said.
 - Touch and hold a card: Pin, Rename, Share, Delete. Try search and the arrange button in the bottom bar.
 - Touch and hold the app's icon on the Home Screen: Speak and New Conversation.
+- With VoiceOver on, close a conversation and go through Home: the frame should stand around each card.
 
 Voice
 - Tap Speak and ask a question aloud. The dot after "mind" moves with your voice. Ask a second without tapping anything. Talk over an answer: it should stop and listen.
