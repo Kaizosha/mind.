@@ -353,7 +353,8 @@ final class Agent {
                 // Nothing here is for a model to work out, so none is waited for or paid for.
                 opening = nil
                 let acted = Date()
-                let done = try? await hands.perform([ToolCall(id: "opening", name: "open_app", input: ["name": .string(app)])]) { [weak self] doing in
+                let step = ToolCall(id: "opening", name: "open_app", input: ["name": .string(app)])
+                let done = try? await hands.perform([step], looks: false) { [weak self] doing in
                     self?.show(doing)
                 }
                 lap("phone", since: acted)

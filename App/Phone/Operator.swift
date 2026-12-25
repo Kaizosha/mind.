@@ -184,7 +184,8 @@ final class Operator {
 
     /// Runs the calls of one reply in order and gives a result for each. It throws only when the Pilot cannot
     /// be reached or the task is cancelled; a step that fails is a result, and the steps after it are not run.
-    func perform(_ calls: [ToolCall], progress: (String) -> Void = { _ in }) async throws -> Performance {
+    /// Without `looks` it is over with the last step, and what the screen then shows is not waited for.
+    func perform(_ calls: [ToolCall], looks: Bool = true, progress: (String) -> Void = { _ in }) async throws -> Performance {
         let before = seen
         // Told once that the screen had changed, the model has looked again: what it now aims at a place goes ahead.
         let insisting = insists
@@ -256,7 +257,7 @@ final class Operator {
                 }
                 let sent = trip.flatMap { $0.plan?.actions ?? [] }
                 try await clearTheTop(for: sent)
-                let response = try await pilot.run(PilotRequest(actions: sent, observe: observing, askerInFront: isInFront()))
+                let response = try await pilot.run(PilotRequest(actions: sent, observe: looks ? observing : nil, askerInFront: isInFront()))
                 note(response, actions: sent.count)
                 if let observation = response.observation {
                     latest = observation

@@ -13,18 +13,18 @@ No code was changed for this. When something here is done, take its line out, an
 | For versions that never were | 10 | 112 | 20 |
 | Options and wrappers nobody needs | 19 | 76 | – |
 | Documents that tell it again, or wrongly | 7 | 67 | – |
-| Needless work | 13 | 36 | – |
+| Needless work | 10 | 36 | – |
 | Tests that repeat others | 2 | 19 | – |
 | Guards that never fire | 20 | 45 | 1 |
 | Comments | 5 | 2 | – |
-| Together | 139 | 835 | 113 |
+| Together | 136 | 835 | 113 |
 
 | Where | Places | Lines |
 |---|---|---|
 | `Pilot/` | 25 | 188 |
 | `App/Interface/` | 19 | 118 |
 | `App/Brain/` | 26 | 106 |
-| `App/` itself | 17 | 76 |
+| `App/` itself | 14 | 76 |
 | `App/Library/` | 7 | 69 |
 | Documents | 7 | 67 |
 | `UITests/` | 8 | 47 |
@@ -262,14 +262,11 @@ Done twice, or kept for nobody.
 |---|---|---|---|
 | `App/AppContent.swift:64` | The content of Preferences is built three times before it is drawn, with a look in the keychain each time. | 1 | low |
 | `App/Brain/Agent.swift:113-115` | Three properties that only carry a local’s fields to later lines of the same function. | 5 | low |
-| `App/Hub.swift:264-274` | While an answer comes in, the whole conversation is written to its file every 0.7 s. The comment says once. | – | low |
 | `App/Hub.swift:290-292` | `Talk.model`, saved with every conversation and shown nowhere. | 7 | low |
-| `App/Hub.swift:481-488` | Watches the battery for as long as the app lives, for a measurement. | – | low |
-| `App/Hub.swift:490-505` | Each line about the voice writes `voice.json` again, up to 600 lines, in every run and not only in a trial. | – | low |
 | `App/Interface/Home/HomeView.swift:49` | The conversation is handed the `Stage` and does not read it. | – | low |
 | `App/Interface/Home/HomeView.swift:267-276`, `App/Hub.swift:681` | `adoptChoices()` at nine places. The two before a request are enough. | 17 | low |
 | `App/Interface/Pages/ConversationsPage.swift:49` | The page counts and measures the conversations twice each time it opens. | 1 | low |
-| `Pilot/Automation.swift:104-110` | Opening a second page while Safari is in front waits the whole 4 s for Safari to come to the front. | – | low |
+| `Pilot/Automation.swift:104-110` | Opening a second page while Safari is in front waits the whole 4 s for Safari to come to the front. The page loads in that time, so the wait can end early only when the page is there: something great has changed, the middle is not one flat shade, and nothing has moved for half a second. | – | medium |
 | `Pilot/Observer.swift:210-211` | The small picture of one screenshot is made up to three times. | – | low |
 | `Pilot/Observer.swift:294-295` | `shotLength`, worked out and never read. | 4 | low |
 | `UITests/ScreenTour.swift:133` | Sleeps 0.6 s right before a function that sleeps 1.2 s. | 1 | low |

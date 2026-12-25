@@ -261,11 +261,14 @@ struct AgentTests {
         #expect(kit.endings == [.answered("Settings is open.")])
         #expect(kit.engine.requests.isEmpty)
         #expect(kit.pilot.requests.map { $0.actions.map(\.kind) } == [[], [.openApp]])
+        // Nobody reads the screen it leads to, so the answer does not wait for it.
+        #expect(kit.pilot.requests.map { $0.observe != nil } == [true, false])
         #expect(kit.agent.entries.map(\.text) == ["Hey mind, open Settings", "Opening Settings", "Settings is open."])
 
-        // The model hears of it with the next thing that is asked.
+        // The model hears of it with the next thing that is asked, and is shown the screen as it is then.
         kit.agent.send("What is on this page?")
         await kit.agent.finish()
+        #expect(kit.pilot.requests[2].observe != nil)
         let turns = kit.engine.requests[0].turns
         #expect(turns.count == 3)
         guard case .person(let said, nil) = turns[0] else {

@@ -261,8 +261,8 @@ final class Hub {
         }
     }
 
-    /// Keeps the conversation in hand a moment from now. An answer comes a few words at a time, and is
-    /// written down once, when it has stopped coming.
+    /// Keeps the conversation in hand a moment from now, and with it whatever else has changed by then. An
+    /// answer comes a few words at a time, and is not written down at each of them.
     private func keepSoon() {
         guard keeping == nil else { return }
         keeping = Task { [weak self] in
