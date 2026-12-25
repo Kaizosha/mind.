@@ -9,6 +9,8 @@ struct Dock: View {
     var review: () -> Void
     /// Does something once mind. is ready for it: Setup comes first while it is not.
     var ready: (Readiness.Purpose, @escaping () -> Void) -> Void
+    /// Whether a sheet stands over the conversation.
+    var covered = false
 
     var body: some View {
         VStack(spacing: InterfaceLayout.rowSpacing) {
@@ -37,7 +39,7 @@ struct Dock: View {
                     }
                 }
             }
-            Composer(ready: ready)
+            Composer(ready: ready, covered: covered)
         }
         .padding(.horizontal, InterfaceLayout.groupedContentInset)
         .padding(.vertical, 8)
@@ -78,6 +80,9 @@ private struct Composer: View {
     @FocusState private var typing: Bool
     /// Does something once mind. is ready for it: Setup comes first while it is not.
     var ready: (Readiness.Purpose, @escaping () -> Void) -> Void
+    /// Whether a sheet stands over the conversation. The button is then drawn quietly: a dark one shows
+    /// through the glass of the sheet, as a smudge at its foot.
+    var covered = false
 
     var body: some View {
         @Bindable var hub = hub
@@ -113,7 +118,7 @@ private struct Composer: View {
                     .frame(width: 28, height: 30)
                     .symbolEffect(.variableColor.iterative, isActive: awake)
             }
-            .kaizoshaGlassButtonStyle(.init(surface: awake || resting ? .regular : .prominent, borderShape: .circle))
+            .kaizoshaGlassButtonStyle(.init(surface: awake || resting || covered ? .regular : .prominent, borderShape: .circle))
             .controlSize(.large)
             .contextMenu {
                 if hub.listener.isListening {

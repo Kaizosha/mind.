@@ -30,7 +30,7 @@ struct SessionView: View {
             .frame(maxWidth: .infinity, maxHeight: .infinity)
             // A bar, as the kit's sheets have: what scrolls beneath it fades.
             .safeAreaBar(edge: .bottom, spacing: 0) {
-                Dock(review: { showsApproval = true }, ready: ready)
+                Dock(review: { showsApproval = true }, ready: ready, covered: covered)
             }
             // The sheet is the kit's, and is seen as it is: a navigation stack would paint over it.
             .containerBackground(.clear, for: .navigation)
@@ -127,6 +127,11 @@ struct SessionView: View {
             Label("More", systemImage: "ellipsis")
         }
         .accessibilityIdentifier("session.more")
+    }
+
+    /// Whether a sheet stands over the conversation.
+    private var covered: Bool {
+        showsPreferences || showsApproval || showsRename || showsDelete || showsSetup
     }
 
     /// The step that is waiting to be allowed, if one is.
