@@ -9,7 +9,7 @@ The most able of the three, and the default. It needs an Anthropic API key, whic
 - The models offered are Claude Opus 5.6 (the default), Claude Sonnet 5.6, Claude Haiku 5.5 and Claude Fable 5.2.
 - `AnthropicEngine` speaks the Messages API directly, streamed, with the version header `2026-10-21`.
 - **Speed** sets how hard the model thinks before each step: Fastest, Balanced and Careful are the efforts `low`, `medium` and `high`.
-- What does not change within a conversation, the job and the tools, is marked for the prompt cache, so each step pays mostly for what is new.
+- What does not change within a conversation, the job and the tools, is marked for the prompt cache, so each step pays mostly for what is new. It is kept for five minutes, and for an hour once someone has come back within the hour, because the hour costs more to begin with.
 - If Claude declines a request, another Claude model is asked in its place (`fallbacks: "default"`).
 - Claude Opus 5.6 needs 30-day data retention on the account.
 

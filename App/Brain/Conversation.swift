@@ -52,6 +52,9 @@ struct EngineRequest: Sendable {
     var system: String
     var tools: [ToolSpec]
     var turns: [Turn]
+    /// Whether the job and the tools are worth keeping for an hour at the provider, where that costs more
+    /// to begin with, because the person comes back after minutes and not seconds.
+    var lasting = false
 }
 
 enum EngineEvent: Sendable, Equatable {

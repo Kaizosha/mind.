@@ -102,9 +102,10 @@ struct AnthropicEngine: Engine {
         ]
         if official {
             // A marker of its own on the system prompt: the part every step shares is read from the cache
-            // whatever the conversation after it does.
+            // whatever the conversation after it does. It is kept for five minutes, or for an hour.
+            let kept: JSON = request.lasting ? ["type": "ephemeral", "ttl": "1h"] : ["type": "ephemeral"]
             members.append(.init("system", [
-                ["type": "text", "text": .string(request.system), "cache_control": ["type": "ephemeral"]],
+                ["type": "text", "text": .string(request.system), "cache_control": kept],
             ]))
         } else {
             members.append(.init("system", .string(request.system)))

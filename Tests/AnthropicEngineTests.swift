@@ -209,6 +209,17 @@ struct AnthropicEngineTests {
         #expect(body["tool_choice"] == nil)
     }
 
+    @Test func theJobIsKeptForAnHourWhenItIsWorthIt() throws {
+        var request = Self.request
+        request.lasting = true
+        let body = AnthropicEngine(key: "k", model: "claude-opus-5-6").body(for: request)
+        // What is kept longer has to stand before what is not, and the job does.
+        #expect(body["system"]?[0]?["cache_control"]?.text == #"{"type":"ephemeral","ttl":"1h"}"#)
+        #expect(body["cache_control"]?.text == #"{"type":"ephemeral"}"#)
+        let elsewhere = AnthropicEngine(key: "", model: "qwen3", base: URL(string: "http://127.0.0.1:11434")!)
+        #expect(elsewhere.body(for: request)["system"] == "You work a phone.")
+    }
+
     @Test func haikuGetsNoFallback() throws {
         let engine = AnthropicEngine(key: "k", model: "claude-haiku-5-5", effort: "low")
         let call = engine.urlRequest(for: Self.request)

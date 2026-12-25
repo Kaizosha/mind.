@@ -103,6 +103,13 @@ final class Agent {
     private var turns: [Turn] = []
     /// Screenshots sent in this conversation. Providers cap how many one request may hold.
     private var pictures = 0
+    /// When the model was last asked. What a provider has read it keeps for five minutes from then, and
+    /// reads again for a fraction of the price.
+    private var askedAt: Date?
+    /// Whether the job and the tools are being kept for an hour.
+    private var lasting = false
+    /// The time, which a check can move.
+    var now: () -> Date = { .now }
     private var maxSteps = 40
     private var deviceName = "an iPhone"
     private var systemName = "iOS"
@@ -502,7 +509,18 @@ final class Agent {
             }
         }
         defer { feed.finish() }
-        let request = EngineRequest(system: system, tools: tools, turns: turns)
+        let time = now()
+        if let askedAt {
+            // Someone who came back within the hour is likely to again, and then an hour's keeping is worth
+            // its price. It is begun and ended only when nothing is kept any more, so nothing is thrown away.
+            switch time.timeIntervalSince(askedAt) {
+            case ...300: break
+            case ...3600: lasting = true
+            default: lasting = false
+            }
+        }
+        askedAt = time
+        let request = EngineRequest(system: system, tools: tools, turns: turns, lasting: lasting)
         // In a task of its own, so that it can be called off without the work as a whole being stopped.
         let call = Task { try await engine.reply(to: request) { feed.yield($0) } }
         asking = call

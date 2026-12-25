@@ -311,6 +311,19 @@ struct AgentTests {
         #expect(kit.engine.requests.count == 1)
     }
 
+    @Test func theJobIsKeptLongerForSomeoneWhoComesBackWithinTheHour() async {
+        var time = Date(timeIntervalSince1970: 1_800_000_000)
+        let kit = Kit([])
+        kit.agent.now = { time }
+        // How long after the one before each request comes, and whether the job is kept for an hour from then.
+        for (minutes, lasting) in [(0, false), (4, false), (20, true), (2, true), (61, false), (6, true)] {
+            time += Double(minutes) * 60
+            kit.agent.send("Hi")
+            await kit.agent.finish()
+            #expect(kit.engine.requests.last?.lasting == lasting, "after \(minutes) minutes")
+        }
+    }
+
     @Test func stoppingLeavesAConversationThatCanGoOn() async {
         let kit = Kit([.hang, .reply(.says("Back."))])
         kit.agent.send("Do something long")
