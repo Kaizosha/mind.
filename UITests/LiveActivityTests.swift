@@ -11,6 +11,9 @@ final class LiveActivityTests: XCTestCase {
     private let springboard = XCUIApplication(bundleIdentifier: "com.apple.springboard")
     private var folder = ""
 
+    /// A button in the Live Activity is worked by a helper of the system's, which may have to be started
+    /// first: eight seconds, once, on a Mac with other work to do. A wait ends as soon as what it waits for
+    /// is there, so a long one costs nothing.
     private static let patience: TimeInterval = 30
 
     override func setUp() async throws {
@@ -84,13 +87,13 @@ final class LiveActivityTests: XCTestCase {
     func testMicOffPausesTheSessionAndMicOnCarriesItOn() {
         listen()
         showTheList()
-        XCTAssertTrue(off.comes(within: 15), "the Live Activity is up while it listens")
+        XCTAssertTrue(off.comes(within: Self.patience), "the Live Activity is up while it listens")
         XCTAssertTrue(says("listening").comes())
         keep("20-activity-listening")
         off.tap()
 
         // Paused and not gone: the activity stays, with the way to carry on and the way to end.
-        XCTAssertTrue(on.comes(within: 10), "Mic Off keeps the activity")
+        XCTAssertTrue(on.comes(within: Self.patience), "Mic Off keeps the activity")
         XCTAssertTrue(end.comes())
         XCTAssertTrue(says("paused").comes())
         XCTAssertTrue(says("the microphone is off").comes())
@@ -98,14 +101,14 @@ final class LiveActivityTests: XCTestCase {
         keep("21-activity-paused")
 
         on.tap()
-        XCTAssertTrue(off.comes(within: 10), "Mic On carries the session on")
+        XCTAssertTrue(off.comes(within: Self.patience), "Mic On carries the session on")
         XCTAssertTrue(says("listening").comes())
 
         // And the cross ends it for good.
         off.tap()
-        XCTAssertTrue(end.comes(within: 10))
+        XCTAssertTrue(end.comes(within: Self.patience))
         end.tap()
-        XCTAssertTrue(on.goes(within: 10), "End takes the activity away")
+        XCTAssertTrue(on.goes(within: Self.patience), "End takes the activity away")
     }
 
     /// The app's own microphone button pauses as well, and says so. A paused session is still there after
@@ -121,7 +124,7 @@ final class LiveActivityTests: XCTestCase {
         keep("23-conversation-paused")
 
         showTheList()
-        XCTAssertTrue(on.comes(within: 15), "the activity is still up, and paused")
+        XCTAssertTrue(on.comes(within: Self.patience), "the activity is still up, and paused")
         XCTAssertTrue(says("paused").comes())
 
         app.terminate()
@@ -129,12 +132,12 @@ final class LiveActivityTests: XCTestCase {
         XCTAssertTrue(on.exists, "ending the app leaves the paused session on the screen")
 
         on.tap()
-        XCTAssertTrue(says("open mind. to turn it on").comes(within: 20), "the app was started for the button, and answered")
+        XCTAssertTrue(says("open mind. to turn it on").comes(within: Self.patience), "the app was started for the button, and answered")
         XCTAssertTrue(on.exists)
         keep("22-activity-trouble")
 
         end.tap()
-        XCTAssertTrue(on.goes(within: 10), "End works with the app started for it too")
+        XCTAssertTrue(on.goes(within: Self.patience), "End works with the app started for it too")
     }
 
     /// A step that waits is allowed from the Live Activity with the app behind: by a tap there, on the
@@ -142,15 +145,15 @@ final class LiveActivityTests: XCTestCase {
     func testAStepIsAllowedFromTheLiveActivity() {
         ask("Tap “Send”|Messages")
         showTheList()
-        XCTAssertTrue(allow.comes(within: 15), "the question is in the Live Activity")
+        XCTAssertTrue(allow.comes(within: Self.patience), "the question is in the Live Activity")
         XCTAssertTrue(refuse.comes())
         XCTAssertTrue(says("Tap “Send” in Messages").comes())
         keep("24-activity-question")
         allow.tap()
-        XCTAssertTrue(allow.goes(within: 10), "answered, the question leaves the activity")
+        XCTAssertTrue(allow.goes(within: Self.patience), "answered, the question leaves the activity")
 
         app.activate()
-        XCTAssertTrue(said("Allowed: Tap “Send”.").comes(within: 10))
+        XCTAssertTrue(said("Allowed: Tap “Send”.").comes(within: Self.patience))
         XCTAssertTrue(app.descendants(matching: .any)["approval.allow"].goes(), "and leaves the app's own sheet")
     }
 
@@ -158,14 +161,14 @@ final class LiveActivityTests: XCTestCase {
     func testAStepIsRefusedFromTheLiveActivity() {
         ask("Tap “Delete Contact”|Contacts")
         showTheList()
-        XCTAssertTrue(refuse.comes(within: 15), "the question is in the Live Activity")
+        XCTAssertTrue(refuse.comes(within: Self.patience), "the question is in the Live Activity")
         XCTAssertTrue(says("Tap “Delete Contact” in Contacts").comes())
         keep("25-activity-question-costs")
         refuse.tap()
-        XCTAssertTrue(refuse.goes(within: 10), "answered, the question leaves the activity")
+        XCTAssertTrue(refuse.goes(within: Self.patience), "answered, the question leaves the activity")
 
         app.activate()
-        XCTAssertTrue(said("Not allowed: Tap “Delete Contact”.").comes(within: 10))
+        XCTAssertTrue(said("Not allowed: Tap “Delete Contact”.").comes(within: Self.patience))
         XCTAssertFalse(said("Allowed: Tap").exists)
     }
 }
