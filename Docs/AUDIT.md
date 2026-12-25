@@ -4,7 +4,7 @@ Every source and test file was read in full, against a list of what machines lik
 
 No code was changed for this. When something here is done, take its line out, and when nothing is left, delete the file.
 
-**803 lines can go**, each counted once: 768 of the 24,595 of code and scripts, and 35 of documents. 46 bugs were found on the way, and one more that is not proved. The first nine let a step that sends, pays or deletes through with nobody asked. Those are mended, so the list begins at 10. Two more of their kind came to light in the mending, 48 and 49. The last section is a different list: what would make mind. quicker or cheaper and waits for a trial.
+**803 lines can go**, each counted once: 768 of the 24,595 of code and scripts, and 35 of documents. 46 bugs were found on the way, and one more that is not proved. The first nine let a step that sends, pays or deletes through with nobody asked. Those are mended, so the list begins at 10. Two more of their kind came to light in the mending, 48 and 49, and a trial on an iPhone showed two lesser ones, 50 and 51. The line numbers of those four are of commit `9fd34e6`. The last section is a different list: what would make mind. quicker or cheaper and waits for a trial.
 
 | What it is | Places | Lines | Of these at medium risk |
 |---|---|---|---|
@@ -55,6 +55,7 @@ These two were seen while the first nine were mended. Their line numbers are tho
 12. **When the person comes back while the model is thinking, the next step still runs, and can throw them out again.** Read `wantsPause` before a reply is carried out as well. `App/Brain/Agent.swift:455`. Low.
 13. **A last touch that was not delivered is told as done.** Take its note back and name it, in words that do not lead to a second Send. `Pilot/Pilot.swift:501`, `App/Phone/Operator.swift:281`. Medium.
 14. **Saying “no” to a question ends the whole work, where Don’t Allow refuses the one step.** Answer it with `decide(false)`, or have the documents say that it ends the work. `App/Hub.swift:533`. Medium.
+50. **Text typed with no keyboard up is told as typed.** The Pilot makes the keys and never looks whether a keyboard is there to take them. Seen on an iPhone: “wi”, return and “fi” into the search of Settings, where return closed the keyboard, came back as `Typed "wi" and pressed return. Typed "fi".`, and the field held “wi”. The list of the screen that follows shows the field, so a model can see it, but the outcome should say it. Have the Pilot tell when no keyboard was up as it began to type, and not refuse: with a keyboard of real keys joined, the screen shows none. `Pilot/Automation.swift:85`, `App/Phone/Toolbox.swift:210`. Medium.
 
 ### Requests fail, or words are lost
 
@@ -96,6 +97,7 @@ These two were seen while the first nine were mended. Their line numbers are tho
 38. **Started by a shortcut, the whole opening plays while the microphone is open already.** Hand the window over at once in that case. `App/Interface/MindInterface.swift:47`. Low.
 39. **A local server’s thinking shows in the conversation and then vanishes.** Hold the text back while a `<think>` is open. `App/Brain/ChatEngine.swift:220`. Low.
 40. **Look Up Models at an address that answers with a web page says “The operation couldn’t be completed. (mind.JSON.ParseError error 1.)”.** Say that the address gave no list of models. `App/Brain/JSON.swift:29`. Low.
+51. **A finger held on a button is asked about as a tap.** The question before a long press on Reset reads “Tap “Reset” in Clock”, whether the app or the Pilot noticed the button. A long press often opens a menu and presses nothing, so the question names what will not be done. Say Hold. Seen on an iPhone. `App/Phone/Toolbox.swift:196`, `App/Phone/Operator.swift:357`. Low.
 
 ### What the model is told
 
@@ -324,7 +326,7 @@ Found in five rounds of looking for what makes mind. slow or dear. Each idea of 
 | `AppDirectory.table`; `open_app` in `Toolbox` | An app that is not among the 75 costs one to three askings each time it is opened: 1.6 s when the model knows its identifier, about 7 s and 1 to 2 cents when it has to search. Not hundreds of rows from the charts. Say more when a listed app will not open, look a name up before a dotted word is taken for an identifier (bug 43), and add only rows that were seen on a phone. | an iPhone | low, cut down so |
 | the wait in `Pilot/Automation.swift`, `Pilot/Pilot.swift` | A wait of 2 s is slept to its end although what it waits for has come. End it by the rule of the four seconds, never later than asked: about 1.5 s of each. One sentence in the wait tool’s description may do more than the rule. | an iPhone | medium |
 | `Pilot/Pilot.swift:435-477`, `Pilot/Automation.swift:43-49` | A run of presses on an app’s own keys is one gesture a key, about 0.31 s each. As one gesture, five keys take 0.76 s less. It gives up the look between keys, and every recorded run of keys is a sum in Calculator. Not yet to a second reader. | an iPhone | medium |
-| `Pilot/Observer.swift`, `Shared/Pilot/Settling.swift` | With another app in front, a screen that stands still is read twice at the first look. Once would take 0.15 to 0.35 s and not 0.5 to 0.9, estimated. | an iPhone | low |
+| `Pilot/Observer.swift`, `Shared/Pilot/Settling.swift` | With another app in front, a screen that stands still is read twice at the first look. Once would take 0.15 to 0.35 s and not 0.5 to 0.9, estimated. On an iPhone Air the first look at an app just opened took two readings and 0.95 to 1.09 s to settle, three times of three, and a look after a tap 0.72 and 0.81 s. | an iPhone | low |
 | `App/Voice/Speaker.swift` | The first spoken answer after a start may wait for the voice to load: between 0 and 2 s, once. Time it first. If it is more than 0.3 s, have a synthesizer of its own write one short word, off the main thread. | an iPhone | medium |
 | `App/Hub.swift`, `App/Voice/Air.swift` | With Keep Listening off, the sound is let go and taken again around each request: about 0.3 s. Stop the engine at once, and let the session go a second later unless something needs it by then. | an iPhone | medium |
 | `Agent.run`; `AnthropicEngine.body` | With no Pilot the whole job and all the tools are sent though nothing can be worked: 1.7 cents for a question that finds nothing cached, 2.9 when a conversation is taken up after a pause. A model that calls a tool then ends in an error where an answer was due. Send a short job and no tools, and begin anew when the Pilot is back, with a record that does not forbid acting on what was asked. | requests that are paid for | medium |
