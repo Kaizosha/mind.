@@ -4,7 +4,7 @@ Every source and test file was read in full, against a list of what machines lik
 
 No code was changed for this. When something here is done, take its line out, and when nothing is left, delete the file.
 
-**835 lines can go**, each counted once: 768 of the 24,595 of code and scripts, and 67 of documents. 46 bugs were found on the way, and one more that is not proved.
+**835 lines can go**, each counted once: 768 of the 24,595 of code and scripts, and 67 of documents. 46 bugs were found on the way, and one more that is not proved. The last section is a different list: what would make mind. quicker or cheaper and waits for a trial.
 
 | What it is | Places | Lines | Of these at medium risk |
 |---|---|---|---|
@@ -318,3 +318,25 @@ Wrong, or telling history.
 | `Pilot/Automation.swift:4-9` | The comment for `Automation` stands on `Held`. | – | low |
 | `Pilot/Automation.swift:143-145` | Records a change, and disagrees with the header about the same delay. | 1 | low |
 | `Pilot/Observer.swift:297-299` | Says a video is given up on at the deadline. It is after 0.8 s. | – | low |
+
+## What can be quicker or cheaper
+
+Found in five rounds of looking for what makes mind. slow or dear. Each idea of the first three rounds went to a second reader whose work was to prove it wrong, and what is here stood, whole or cut down. The two that say so have not been to one yet. None of these is built, because each waits for something a Mac cannot give: a trial on an iPhone, a request that is paid for, a server of one’s own, or a choice that is the owner’s. Times are from recorded runs unless a line says they are worked out or estimated. Money is counted from Anthropic’s price list for Opus 5.6 and not read from a bill. Two more of this kind stand under Needless work above: the four seconds in `Automation.swift`, and the small picture.
+
+| Where | What, and what it saves | Waits for | Risk |
+|---|---|---|---|
+| `Pause.wait`, `App/Voice/Hearing.swift:256` | A spoken request that ends on “on”, “is” or “please” waits for 1.6 s of quiet and not 0.6 s. With the microphone kept open, let through what is plainly finished: “turn it on”, “go on”, “tell me what time it is”, a whole request and then “please”. 1.0 s each time. Not yet to a second reader. | an iPhone | low to medium |
+| `Listener.wait`, `App/Voice/Listener.swift`; `Operator.look` | The screen is read after the pause that ends a spoken request. Begin the reading `max(0.2, needed - 0.5)` s into the quiet, once in each silence, with the 0.35 s guard left whole. About 0.4 s of each request spoken over another app, worked out. | an iPhone, and measured there before it is kept | medium |
+| `Hub.startPilot`, `App/Hub.swift` | While the Pilot cannot start, every question first waits about 26 s for two openings that have just failed. Remember a double failure for 1, 2, 5 and then 10 minutes, let a button always try, and let the second attempt end early. | an iPhone | low |
+| `AppDirectory.table`; `open_app` in `Toolbox` | An app that is not among the 75 costs one to three askings each time it is opened: 1.6 s when the model knows its identifier, about 7 s and 1 to 2 cents when it has to search. Not hundreds of rows from the charts. Say more when a listed app will not open, look a name up before a dotted word is taken for an identifier (bug 43), and add only rows that were seen on a phone. | an iPhone | low, cut down so |
+| the wait in `Pilot/Automation.swift`, `Pilot/Pilot.swift` | A wait of 2 s is slept to its end although what it waits for has come. End it by the rule of the four seconds, never later than asked: about 1.5 s of each. One sentence in the wait tool’s description may do more than the rule. | an iPhone | medium |
+| `Pilot/Pilot.swift:435-477`, `Pilot/Automation.swift:43-49` | A run of presses on an app’s own keys is one gesture a key, about 0.31 s each. As one gesture, five keys take 0.76 s less. It gives up the look between keys, and every recorded run of keys is a sum in Calculator. Not yet to a second reader. | an iPhone | medium |
+| `Pilot/Observer.swift`, `Shared/Pilot/Settling.swift` | With another app in front, a screen that stands still is read twice at the first look. Once would take 0.15 to 0.35 s and not 0.5 to 0.9, estimated. | an iPhone | low |
+| `App/Voice/Speaker.swift` | The first spoken answer after a start may wait for the voice to load: between 0 and 2 s, once. Time it first. If it is more than 0.3 s, have a synthesizer of its own write one short word, off the main thread. | an iPhone | medium |
+| `App/Hub.swift`, `App/Voice/Air.swift` | With Keep Listening off, the sound is let go and taken again around each request: about 0.3 s. Stop the engine at once, and let the session go a second later unless something needs it by then. | an iPhone | medium |
+| `Agent.run`; `AnthropicEngine.body` | With no Pilot the whole job and all the tools are sent though nothing can be worked: 1.7 cents for a question that finds nothing cached, 2.9 when a conversation is taken up after a pause. A model that calls a tool then ends in an error where an answer was due. Send a short job and no tools, and begin anew when the Pilot is back, with a record that does not forbid acting on what was asked. | requests that are paid for | medium |
+| `Agent.run`, the 3600 s | For Claude, put a conversation of more than nine pictures down after five minutes, when its cache is gone, and name the app last worked in the record: 5 to 26 cents for 10 to 30 pictures. | the owner’s choice: old screens are forgotten sooner | low to medium |
+| `Hub` and `Listener`, where what is heard becomes a request | An awake microphone sends what it hears in the room to the model, 0.2 to 1.6 cents a pause, with no limit. Rest after two requests that were not meant for mind. | requests that are paid for | medium |
+| `Operator.perform`, `Toolbox`, `Prompt` | One reply cannot open an app and tap in it by name. Allowing it saves an asking for each such screen: 0.8 s and half a cent. Never for switches or keys. | requests that are paid for | medium |
+| `ChatEngine.screensKept` | A server of one’s own reads the last screen but one again at every step: 20 to 45 % of a step’s tokens, which is seconds on a small Mac. Try both ways of keeping screens with a real small model first. | a server of one’s own | medium |
+| `ChatEngine`, `Hub.warm` | A server of one’s own is not made ready while the person speaks or types: up to the 3 to 10 s that takes. | a server of one’s own | low to medium |
