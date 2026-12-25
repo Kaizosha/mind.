@@ -25,7 +25,7 @@ struct PilotUnreachable: LocalizedError, Equatable {
 /// The Pilot is running but has not yet seen for itself that it is mind asking.
 struct PilotStranger: LocalizedError, Equatable {
     var errorDescription: String? {
-        "The Pilot is running but has not seen mind. on the screen yet, so it does not take its word. Open the app and ask again."
+        "The Pilot is running but has not seen mind. on the screen yet, so it does not take its word. Open the app, answer anything iOS is asking in front of it, and ask again."
     }
 }
 
