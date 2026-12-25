@@ -497,17 +497,30 @@ struct OperatorTests {
     }
 
     @Test func aQuestionNobodyAnswersThereBringsMindToTheFront() async throws {
-        let (worker, pilot, _) = try await Self.ready(inPlace: true) { request, _ in Fixture.done(request, screen: chat) }
+        let forward = Flag()
+        let (worker, pilot, _) = try await Self.ready(inPlace: true) { request, _ in
+            if request.actions.first?.kind == .openApp {
+                forward.set(true)
+            }
+            return Fixture.done(request, screen: chat)
+        }
         worker.patience = .milliseconds(20)
         worker.ask = { _ in
-            // Longer than the question waits in the Live Activity.
-            try? await Task.sleep(for: .milliseconds(400))
+            // Nobody answers until mind has come forward with the question. Waiting for that, and not for
+            // a length of time, holds on a Mac too busy to keep time. The limit is for a mind that never
+            // comes.
+            var waits = 0
+            while !forward.value, waits < 2000 {
+                try? await Task.sleep(for: .milliseconds(5))
+                waits += 1
+            }
             return true
         }
         let result = try await worker.perform([Fixture.call("tap", ["element": 2], id: "send")])
         #expect(result.outcomes.map(\.failed) == [false])
-        // It came forward with the question after all, so it goes back as it does from its own sheet.
-        #expect(pilot.requests.dropFirst().map { $0.actions.map(\.kind) } == [[.openApp], [.openApp], [], [.tap]])
+        // It came forward with the question after all, so it goes back as it does from its own sheet. The
+        // lines after this one read what was asked of the Pilot by its place, so they need it to be so.
+        try #require(pilot.requests.dropFirst().map { $0.actions.map(\.kind) } == [[.openApp], [.openApp], [], [.tap]])
         #expect(pilot.requests[1].actions[0].text == "org.kaizosha.mind")
         #expect(pilot.requests[2].actions[0].text == "com.apple.MobileSMS")
     }
