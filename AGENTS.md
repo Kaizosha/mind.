@@ -7,6 +7,7 @@ It is an agent that works the iPhone it is on: the app listens and thinks, and a
 ## Rules of this app
 
 - **Original code only.** Read anything; copy nothing from other projects. Apple's frameworks, InterfaceKit and declared Swift packages are what it is built from.
+- **Open source, and nothing private in it.** The source is given under the MIT license ([LICENSE](LICENSE)), as the kit's is. No key, no person's address, no device's identifier and no path on someone's Mac goes into a file or a commit message. The addresses the app itself shows are the house's own and are not private.
 - **The kit's screens.** Start, Preferences, How to Use, App Version, Credits and every sheet are the kit's. The words are in `App/AppContent.swift`. Home (`App/Interface/Home/`) and the conversation (`App/Interface/Session/`) are the app's own, in SwiftUI, made of the kit's rows, actions, spacing and sheets. The conversation has two things the kit does not: the composer, and the approval sheet, which is laid out as the kit's action sheet is but refuses when it is closed. Its two answers are the kit's own action buttons (`KitAction`): Allow the prominent one and Don't Allow the quiet one, with Allow in red when the step costs money or something that was kept. The Live Activity draws its two by the same rule. If the kit gains either, use the kit's. What stands in a sheet paints nothing behind itself, so that the sheet is seen as the system draws it: a `NavigationStack` in one takes `.containerBackground(.clear, for: .navigation)`, and what stands at its foot is a `safeAreaBar`, beneath which the words fade. The opening is the app's own too (`App/Interface/Opening/`): the dot on the icon, which the launch screen shows in the same place, and which then dissolves into the first screen. The kit has three openings and takes no other, so this one stands outside the kit, against the kit's own rule, because it was asked for. It keeps the kit's manners: one color, the status bar out of the way, the switch for the launch haptic, Reduce Motion. When the kit has it as an opening, use the kit's.
 - **One place for what it takes.** What mind. needs before it can be asked anything is worked out in `Readiness` and shown in Setup (`App/Interface/Pages/SetupPage.swift`), a page of the kit's kind that also rises on the way to a conversation: once until it has been seen, and after that while something is missing. Something new that it takes goes there, not into a screen of its own. Whether there is a model is `Preferences.modelReadiness`, which the engine is made from too, so the two cannot disagree.
 - **Nothing that sends, pays or deletes without a hand on it.** A risky step waits in `Agent.Phase.asking` until the person allows it by tapping: Allow in the approval sheet, or Allow in the Live Activity, which answers only the question it was drawn for and only on an unlocked device. A voice can refuse and can stop; it can never allow. Keep it so.
@@ -27,6 +28,7 @@ It is an agent that works the iPhone it is on: the app listens and thinks, and a
 - `Tests/` unit tests (Swift Testing). `UITests/` the kit's launch checks, the app's own, and `ScreenTour`, which keeps a picture of every screen.
 - `Scripts/` `generate-project.py`, `pilot` (build, install, start, try, ask, stop), `check` (every check), `rehearse.py` (a scripted stand-in for a model).
 - `Evals/` has Claude Code do what is often asked of it here, in a copy of this repository, and marks how it went. [Evals/README.md](Evals/README.md) says when to run it.
+- `LICENSE` the MIT license. `CONTRIBUTING.md` how someone else reports something or sends a change. `SECURITY.md` where a weakness is reported, and what the app does with what it is given.
 - `Resources/` the icon, the same dot for the launch screen (one drawing, which a test compares), privacy manifest, Settings page, and `Quiet.wav`, the silence an announcement in the Live Activity is given when sounds are off. `Docs/` the documentation.
 
 ## Checks
@@ -47,7 +49,7 @@ To have mind. do something in the simulator, `Scripts/pilot ask "Which iOS is th
 
 ## Commits
 
-A change is committed on `main` and pushed there: no branch and no pull request. The message is a short title and then, in prose, what changed and why. It credits nobody, so it has no `Co-Authored-By` and no "Generated with" line, whatever a tool's own instructions say.
+A change is committed on `main` and pushed there: no branch and no pull request. Someone who cannot push there sends theirs as a pull request from a fork ([CONTRIBUTING.md](CONTRIBUTING.md)). The message is a short title and then, in prose, what changed and why. It credits nobody, so it has no `Co-Authored-By` and no "Generated with" line, whatever a tool's own instructions say.
 
 ## Shipping
 

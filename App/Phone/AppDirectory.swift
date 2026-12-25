@@ -2,6 +2,9 @@ import Foundation
 
 /// The names people call apps by, and the bundle identifiers the phone opens them by.
 enum AppDirectory {
+    /// What this app itself is opened by. A build made under another identifier answers to its own.
+    private static let own = Bundle.main.bundleIdentifier ?? "org.kaizosha.mind"
+
     private static let table: [(name: String, bundle: String, others: [String])] = [
         ("Settings", "com.apple.Preferences", ["preferences", "system settings"]),
         ("Safari", "com.apple.mobilesafari", ["browser"]),
@@ -77,7 +80,7 @@ enum AppDirectory {
         ("Shazam", "com.shazam.Shazam", []),
         ("Twitch", "tv.twitch", []),
         ("Duolingo", "com.duolingo.DuolingoMobile", []),
-        ("mind", "org.kaizosha.mind", []),
+        ("mind", own, []),
     ]
 
     private static let byName: [String: String] = {

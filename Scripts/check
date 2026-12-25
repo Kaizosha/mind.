@@ -36,6 +36,8 @@ DERIVED="$HOME/Library/Developer/Xcode/DerivedData/mind-build"
 LOG="$DERIVED/check.log"
 PHONE="mind iPhone"
 PAD="mind iPad"
+# The app's identifier, as app.json has it: a build under another name has its own.
+BUNDLE=$(python3 -c 'import json; print(json.load(open("app.json"))["bundleId"])')
 ROOM="${MIND_CHECK_ROOM:-5000}"
 FLOOR="${MIND_CHECK_FLOOR:-1300}"
 WORK=""
@@ -110,7 +112,7 @@ start() {
     fi
     xcrun simctl boot "$1" > /dev/null 2>&1 || true
     xcrun simctl bootstatus "$1" > /dev/null 2>&1 || true
-    xcrun simctl privacy "$1" revoke microphone org.kaizosha.mind > /dev/null 2>&1 || true
+    xcrun simctl privacy "$1" revoke microphone "$BUNDLE" > /dev/null 2>&1 || true
 }
 
 # Runs what follows its name, with the disk watched meanwhile.

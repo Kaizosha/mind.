@@ -6,6 +6,8 @@ mind. is an agent that lives on the iPhone and works it for you. Speak or type w
 
 It is a [Kaizōsha](https://github.com/Kaizosha) app built on [InterfaceKit](https://github.com/Kaizosha/InterfaceKit). It is its own app: it is not made by, or connected to, OpenAI, Anthropic or Apple.
 
+It is open source, under the [MIT license](LICENSE). It is not on the App Store and cannot be: what lets it see and touch other apps is Apple's own UI testing, which the App Store does not carry. So it comes as source. You build it on a Mac and put it on an iPhone of your own.
+
 ## What it does
 
 - **Works other apps.** It sees the screen as the phone itself describes it (every control, its words and its place) with a screenshot beside it, and it taps, types, scrolls, swipes, presses buttons, opens apps and web addresses, and can hand Siri a one-breath job.
@@ -29,13 +31,19 @@ iOS lets no app reach into another. The one thing on an iPhone that may look at 
 
 The app hears you, asks the model what to do next, and sends each step to the Pilot over the loopback interface. The Pilot does the step and sends back what the screen shows then. Nothing on the network can reach the Pilot, and on an iPhone it answers only the app that holds a key it has read from mind.'s own window. [Docs/ARCHITECTURE.md](Docs/ARCHITECTURE.md) has the whole picture.
 
+## Before you use it
+
+mind. works a real iPhone, with the accounts that are signed in on it. It stops and asks before a step that sends, pays, deletes or resets, and the ways in which that is known to fall short are written down in [Docs/AUDIT.md](Docs/AUDIT.md). Watch it while it works, and begin with things that do not matter. What the screen shows goes to the model you choose, so choose one you would show your screen to.
+
 ## What you need
 
 - An iPhone on iOS 26 or later, with Developer Mode on. It is built and tried on iOS 27.
-- A Mac with Xcode 27 and an Apple developer team (`team` in `app.json`). The Pilot is a UI-test runner, which only a Mac can put on an iPhone; it cannot come from the App Store or TestFlight.
+- A Mac with Xcode 27 and an Apple developer team. The Pilot is a UI-test runner, which only a Mac can put on an iPhone; it cannot come from the App Store or TestFlight.
 - A model: an Anthropic API key, a server of your own, or an iPhone that runs Apple Intelligence.
 
 ## Getting started
+
+The repository carries Kaizōsha's team and identifier, which sign for Kaizōsha alone. Before the first build for an iPhone, put your own in `app.json`: `team`, the identifier of your Apple developer team, and `bundleId`, a name of your own such as `com.example.mind`. A simulator needs neither.
 
 ```sh
 python3 Scripts/generate-project.py   # writes mind.xcodeproj from app.json
@@ -85,7 +93,9 @@ Scripts/check          # unit tests, UI tests on an iPhone and an iPad simulator
 Scripts/check phone    # the same without the iPad, in half the time
 ```
 
-## Shipping
+## Releases
+
+Kaizōsha's own builds go to TestFlight with the kit's tool, from a checkout of InterfaceKit beside this one:
 
 ```sh
 python3 ../InterfaceKit/Scripts/ship.py bump     # next build number; commit and push
@@ -93,3 +103,15 @@ python3 ../InterfaceKit/Scripts/ship.py all      # check, archive, upload, TestF
 ```
 
 Only the app ships. The Pilot stays a thing a Mac installs. See [Docs/RELEASE.md](Docs/RELEASE.md).
+
+## Contributing
+
+Bugs, ideas and changes are welcome. [CONTRIBUTING.md](CONTRIBUTING.md) says how to report something and how to send a change, and [AGENTS.md](AGENTS.md) has the rules a change keeps.
+
+## Security
+
+A weakness that could be used against someone's iPhone is reported in private, not in an issue. [SECURITY.md](SECURITY.md) says where, and what mind. does with what it is given.
+
+## License
+
+[MIT](LICENSE). If you give out a version of your own, give it a name and an icon of its own.

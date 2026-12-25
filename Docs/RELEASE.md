@@ -55,7 +55,7 @@ Two differences from a build made on a Mac remain:
 - **It cannot start the Pilot itself.** Opening another app that has no address to be opened by takes a call iOS does not make public. That call is compiled only into builds made on a Mac for an iPhone (`DEBUG` in `App/Phone/PilotStarter.swift`). A shipped build has no trace of it, so when the Pilot is not running the app asks the person to open `mindPilot-Runner` from the Home Screen.
 - **The Pilot still needs the Mac** after the iPhone is restarted, and when its signing runs out.
 
-This is also why mind. is for TestFlight and for your own devices, and is not an App Store app as it stands: what makes it useful runs under Apple's testing tools, which the App Store does not allow an app to depend on. Its record has a listing all the same, and nothing of it has been submitted: [APP-REVIEW.md](APP-REVIEW.md) says what is in it and what is left to do, and [LISTING.md](LISTING.md) has its words.
+This is also why mind. is for TestFlight and for your own devices, and is not an App Store app as it stands: what makes it useful runs under Apple's testing tools, which the App Store does not allow an app to depend on. It is why the source is open: anyone with a Mac can build it for an iPhone of their own, as [README.md](../README.md) says. Its record has a listing all the same, and nothing of it has been submitted: [APP-REVIEW.md](APP-REVIEW.md) says what is in it and what is left to do, and [LISTING.md](LISTING.md) has its words.
 
 ## Identifiers
 
