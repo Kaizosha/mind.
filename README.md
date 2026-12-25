@@ -75,6 +75,7 @@ Then tap Speak. The first time, Setup comes up: choose a model there, allow the 
 - [Release](Docs/RELEASE.md): TestFlight, and what a TestFlight build can and cannot do.
 - [App Review](Docs/APP-REVIEW.md): how it stands against Apple's guidelines, what is in App Store Connect, and what is left for the owner.
 - [The listing](Docs/LISTING.md): the words on the App Store record.
+- [What can go](Docs/AUDIT.md): lines nobody needs, and the bugs that are known, until they are dealt with.
 - [AGENTS.md](AGENTS.md): the rules for changing this app, for people and for AI agents.
 
 ## Checks
