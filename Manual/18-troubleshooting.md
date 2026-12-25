@@ -13,6 +13,16 @@
 
 Put your own `team` and `bundleId` in `app.json` and run `python3 Scripts/generate-project.py`. The ones in the repository sign for Kaizōsha alone.
 
+## Xcode says the entitlements file was modified during the build
+
+It was not. Xcode keeps the plan of a build, and in it the moment that file was last written. In a folder that iCloud keeps, as Desktop and Documents often are, iCloud now and then sets a file's time again, off by less than a millionth of a second, and Xcode then takes the file for one that changed in the middle of the build. It says so at every build until the plan is made again. Remove the plans and build once more:
+
+```sh
+rm -rf ~/Library/Developer/Xcode/DerivedData/mind-build/Build/Intermediates.noindex/XCBuildData/*.xcbuilddata
+```
+
+For a build made in Xcode itself, Clean Build Folder does the same. A folder that iCloud does not keep spares you this.
+
 ## The script cannot choose a device
 
 - **More than one iPhone is paired with the Mac.** Name the one you mean. `Scripts/pilot devices` lists what there is.
