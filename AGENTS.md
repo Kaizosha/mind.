@@ -25,7 +25,7 @@ It is an agent that works the iPhone it is on: the app listens and thinks, and a
 - `Activity/` the Live Activity's widget extension. `Shared/` what two targets compile: the Live Activity's state and the intents behind its buttons, and the Pilot's wire protocol and risk words.
 - `Pilot/` the Pilot, a UI-testing bundle. `Private/` is Objective-C over XCTest's own classes.
 - `Tests/` unit tests (Swift Testing). `UITests/` the kit's launch checks, the app's own, and `ScreenTour`, which keeps a picture of every screen.
-- `Scripts/` `generate-project.py`, `pilot` (build, install, start, try, stop), `check` (every check), `rehearse.py` (a scripted stand-in for a model).
+- `Scripts/` `generate-project.py`, `pilot` (build, install, start, try, ask, stop), `check` (every check), `rehearse.py` (a scripted stand-in for a model).
 - `Resources/` the icon, privacy manifest, Settings page, and `Quiet.wav`, the silence an announcement in the Live Activity is given when sounds are off. `Docs/` the documentation.
 
 ## Checks
@@ -41,6 +41,8 @@ Scripts/check rest       # shuts the simulators down
 It uses simulators named `mind iPhone` and `mind iPad` and makes them when they are missing. Ask for a simulator by name, never as `booted`: other work on the same Mac may have its own running. Build output goes to `~/Library/Developer/Xcode/DerivedData/mind-build`, never into this folder, which iCloud may keep.
 
 A change to how it works a phone is not done until it has been tried on one: `Scripts/pilot start phone`, then `Scripts/pilot try phone`, then by hand. [Docs/TESTING.md](Docs/TESTING.md) has the hooks for trials.
+
+To have mind. do something in the simulator, `Scripts/pilot start` and then `Scripts/pilot ask "Which iOS is this?"`. It waits for the answer, and prints it with how long each part took. `trace.json`, which it reads, is there only once the work is over.
 
 ## Shipping
 

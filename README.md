@@ -42,6 +42,7 @@ python3 Scripts/generate-project.py   # writes mind.xcodeproj from app.json
 Scripts/pilot start                   # a simulator: builds both, starts the Pilot, opens mind.
 Scripts/pilot start phone             # the iPhone paired with this Mac
 Scripts/pilot try                     # one harmless task with a stand-in for the model: no key needed
+Scripts/pilot ask "Which iOS is this?"   # any task, with the model set in mind., and how long each part took
 ```
 
 Then tap Speak. The first time, Setup comes up: choose a model there, allow the microphone, and see whether the Pilot is running. On an iPhone the Mac is needed again only after the phone has been restarted, or to install a new build. [Docs/PILOT.md](Docs/PILOT.md) says why.

@@ -18,6 +18,8 @@ Scripts/pilot start                      # the simulator named mind iPhone, or e
 Scripts/pilot start phone                # the iPhone paired with this Mac
 Scripts/pilot start "My iPhone"          # the iPhone or simulator with that in its name
 Scripts/pilot start phone --pilot-only   # the Pilot alone, for an iPhone that has mind. from TestFlight
+Scripts/pilot try                        # one small harmless task, with a stand-in for the model
+Scripts/pilot ask "Which iOS is this?"   # any task, with the model set in mind., and how it went
 Scripts/pilot status
 Scripts/pilot stop
 Scripts/pilot devices

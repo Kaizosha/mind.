@@ -31,11 +31,14 @@ What makes a UI test slow is each start of the app, about five seconds, most of 
 ```sh
 Scripts/pilot start          # a simulator
 Scripts/pilot try            # one small task, with a stand-in for the model
+Scripts/pilot ask "Which iOS is this?"   # any task, with the model that is set in mind.
 Scripts/pilot start phone    # an iPhone
 Scripts/pilot try phone
 ```
 
 With more than one iPhone paired, name the one you mean: part of its name, or its identifier from `Scripts/pilot devices`. A name that fits an iPhone and a simulator alike is refused, never guessed at.
+
+`ask` has mind. do a task and waits for it to end. It says each line of what happened, how long the model, the phone and the looking took, and what was sent and cached, all from `trace.json`, which is there only once the work is over. It uses the model that is set in mind., and with a key that costs money. What mind. asks before a risky step is asked on the device and answered there.
 
 `try` needs no key. `Scripts/rehearse.py` stands in for a model: it speaks enough of the chat-completions protocol for mind. to work against it, and "decides" by fixed rules about what is on the screen. On an iPhone its task is to open Calculator and add 2 and 3, which reads and changes nothing of yours. A trial is not kept as a conversation, and reads none of yours.
 
