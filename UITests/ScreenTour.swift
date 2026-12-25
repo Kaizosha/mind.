@@ -159,4 +159,18 @@ final class ScreenTour: XCTestCase {
         XCTAssertTrue(element("setup.continue").comes(within: 10))
         keep("28-setup-ready")
     }
+
+    /// A conversation longer than the screen, moved a little, so that its words pass beneath the bar at the top
+    /// and what stands at the bottom.
+    func testLongConversation() {
+        let app = launched(["MIND_LIBRARY": "sample"])
+        let long = app.buttons.matching(identifier: "home.conversation").matching(NSPredicate(format: "label CONTAINS 'headline'")).firstMatch
+        XCTAssertTrue(long.comes(within: 30))
+        long.tap()
+        XCTAssertTrue(app.descendants(matching: .any)["session.more"].comes())
+        Thread.sleep(forTimeInterval: 0.6)
+        let middle = app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.4))
+        middle.press(forDuration: 0.05, thenDragTo: middle.withOffset(CGVector(dx: 0, dy: 130)), withVelocity: .slow, thenHoldForDuration: 0.3)
+        keep("29-conversation-long")
+    }
 }

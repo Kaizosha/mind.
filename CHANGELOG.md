@@ -19,6 +19,8 @@
 - After a conversation closes, VoiceOver and Voice Control find what is on Home where it is. They looked some thirty points too low.
 - A new icon: a dot, and nothing around it. It has cracks like the folds of a mind, so faint that they show only up close.
 - A new opening. The dot is there from the first moment the app is on the screen. It stands for half a second and dissolves, from its cracks and its rim, into the app's first screen. With Reduce Motion it fades.
+- The conversation and "Allow This?" show the sheet as the system draws it, as every other screen does. They painted a page of their own over it.
+- What scrolls beneath the place where you type fades there. In a long conversation the words ran on behind it and through it.
 - With no Pilot, mind. says how it is started in the build at hand. A build from TestFlight used to send you to Preferences for a button it does not have; now it says to open mindPilot-Runner from the Home Screen, and that a Mac puts it there.
 
 ## 1.0 (4)

@@ -32,6 +32,7 @@ struct ApprovalSheet: View {
                 .padding(.vertical, InterfaceLayout.groupedContentInset)
             }
             .scrollBounceBehavior(.basedOnSize)
+            .containerBackground(.clear, for: .navigation)
             .navigationTitle("Allow This?")
             .navigationBarTitleDisplayMode(.inline)
             .safeAreaBar(edge: .bottom) {

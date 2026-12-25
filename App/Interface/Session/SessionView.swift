@@ -28,9 +28,12 @@ struct SessionView: View {
                 }
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity)
-            .safeAreaInset(edge: .bottom, spacing: 0) {
+            // A bar, as the kit's sheets have: what scrolls beneath it fades.
+            .safeAreaBar(edge: .bottom, spacing: 0) {
                 Dock(review: { showsApproval = true }, ready: ready)
             }
+            // The sheet is the kit's, and is seen as it is: a navigation stack would paint over it.
+            .containerBackground(.clear, for: .navigation)
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
@@ -222,6 +225,7 @@ private struct Transcript: View {
         // The newest line is at the bottom, just above where the next is written, and a conversation grows
         // upward from there: a short one rests on the composer, and a long one stays at its newest line.
         .defaultScrollAnchor(.bottom)
+        .scrollEdgeEffectStyle(.soft, for: [.top, .bottom])
         .scrollDismissesKeyboard(.interactively)
         .interfaceScrollHaptics()
     }

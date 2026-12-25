@@ -39,6 +39,22 @@ enum Samples {
                 .init(kind: .person, text: "Read me the headline in Safari"),
                 .init(kind: .step, text: "Open Safari"),
                 .init(kind: .reply, text: "The page open in Safari is headed “A Small Bridge Reopens After a Year”."),
+                .init(kind: .person, text: "Read me the rest of it"),
+                .init(kind: .step, text: "Scroll down"),
+                // Long enough to scroll on every device.
+                .init(kind: .reply, text: """
+                The footbridge over the mill stream is open again, a year after the flood that took its railings and two of its planks.
+
+                The village mended it by itself. A carpenter gave the oak, the school painted the railings, and a retired surveyor checked every bolt twice, once in the rain.
+
+                For most of the year the way to the station went round by the road, which is twenty minutes longer. The baker, who opens at six, says she counted the days.
+
+                On Saturday the oldest person in the village and the youngest one at school walked over it first, from either side, and met in the middle. Nobody had planned who would step aside. They both did, and laughed, and everyone else followed.
+
+                It carries eight people at once. A small sign says so, and beneath it somebody has written: nine, if they are thin.
+
+                The next thing to be mended is the clock on the hall, which has said ten past four since the spring. There is a jar for it in the bakery, beside the rolls.
+                """),
             ]),
             talk(5, ago(days: 1, minutes: 400), [
                 .init(kind: .person, text: "Delete the note called Shopping"),
