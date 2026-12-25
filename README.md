@@ -80,6 +80,7 @@ Then tap Speak. The first time, Setup comes up: choose a model there, allow the 
 
 ```sh
 Scripts/check          # unit tests, UI tests on an iPhone and an iPad simulator, a build of the Pilot
+Scripts/check phone    # the same without the iPad, in half the time
 ```
 
 ## Shipping

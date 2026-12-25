@@ -321,7 +321,8 @@ def for_testing(buildable):
     return f'<BuildActionEntry buildForTesting="YES" buildForRunning="NO" buildForProfiling="NO" buildForArchiving="NO" buildForAnalyzing="NO">{buildable}</BuildActionEntry>'
 
 
-# mind: the app, with the unit tests and the kit's checks. mindPilot: the app and the Pilot, whose one test never ends.
-scheme(PRODUCT, [test_reference, uitest_reference], for_testing(test_reference) + for_testing(uitest_reference))
+# mind: the app, with the unit tests and the kit's checks. The Pilot is built with them and not run, so that a change
+# that breaks it does not pass. mindPilot: the app and the Pilot, whose one test never ends.
+scheme(PRODUCT, [test_reference, uitest_reference], for_testing(test_reference) + for_testing(uitest_reference) + for_testing(pilot_reference))
 scheme(PILOT, [pilot_reference], for_testing(pilot_reference))
 print(PROJECT)

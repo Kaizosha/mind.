@@ -26,6 +26,8 @@ import Foundation
 ///                                        begins empty: for checks, which must not depend on what was kept
 ///     MIND_LIBRARY=sample            Home shows conversations that were made up, and writes nothing:
 ///                                        for pictures and checks of Home. Debug builds only
+///     MIND_OPENING=0                 the opening is not played and the first screen is there at once: for
+///                                        checks of what comes after it
 ///     MIND_START=1                   Start is shown, as on a new install, whatever was done before
 ///     MIND_START=0                   Start is passed over, as after it. Neither is remembered
 ///     MIND_NEWS=1                    what is new is shown above Home, as once after an update
@@ -86,6 +88,8 @@ struct Launch: Sendable {
     var quits: Double?
     /// Where conversations are kept in this run.
     var library = Keeping.device
+    /// Whether the opening is played.
+    var opens = true
     /// Whether Start is shown, whatever was done before. Nil leaves it to what the app remembers.
     var start: Bool?
     /// Whether what is new is shown above Home in this run, whatever has been seen.
@@ -157,6 +161,7 @@ struct Launch: Sendable {
         asksAfter = environment["MIND_ASKS_AFTER"].flatMap(Double.init).flatMap { $0 > 0 ? $0 : nil }
         quits = environment["MIND_QUITS"].flatMap(Double.init).flatMap { $0 > 0 ? $0 : nil }
         library = environment["MIND_LIBRARY"].flatMap(Keeping.init(rawValue:)) ?? .device
+        opens = environment["MIND_OPENING"] != "0"
         start = environment["MIND_START"].flatMap { ["1": true, "0": false][$0] }
         news = environment["MIND_NEWS"] == "1"
         setup = environment["MIND_SETUP"].flatMap { ["1": true, "0": false][$0] }

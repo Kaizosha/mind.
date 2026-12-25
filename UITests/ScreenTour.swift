@@ -43,7 +43,7 @@ final class ScreenTour: XCTestCase {
         func element(_ identifier: String) -> XCUIElement { app.descendants(matching: .any)[identifier] }
         func choose(_ title: String) {
             let item = app.buttons[title].firstMatch
-            XCTAssertTrue(item.waitForExistence(timeout: 5), "\(title) is in the menu")
+            XCTAssertTrue(item.comes(), "\(title) is in the menu")
             item.tap()
         }
         /// Closes a menu without choosing from it: a touch on the bar at the top, where no menu reaches.
@@ -53,23 +53,23 @@ final class ScreenTour: XCTestCase {
         }
 
         // A new install: Start, How to Use, and on to Home with a conversation above it.
-        XCTAssertTrue(element("start.primary").waitForExistence(timeout: 30))
+        XCTAssertTrue(element("start.primary").comes(within: 30))
         keep("01-start")
         element("start.secondary").tap()
-        XCTAssertTrue(element("help.close").waitForExistence(timeout: 5))
+        XCTAssertTrue(element("help.close").comes())
         keep("02-how-to-use")
         element("help.close").tap()
-        XCTAssertTrue(element("start.primary").waitForExistence(timeout: 5))
+        XCTAssertTrue(element("start.primary").comes())
         element("start.primary").tap()
-        XCTAssertTrue(element("session.close").waitForExistence(timeout: 10))
+        XCTAssertTrue(element("session.close").comes(within: 10))
         keep("03-conversation-new")
         element("session.close").tap()
-        XCTAssertTrue(element("home.speak").waitForExistence(timeout: 5))
+        XCTAssertTrue(element("home.speak").comes())
         keep("04-home-empty")
 
         // Home with conversations on it, which are made up.
         app = launched(["MIND_LIBRARY": "sample"])
-        XCTAssertTrue(element("home.speak").waitForExistence(timeout: 30))
+        XCTAssertTrue(element("home.speak").comes(within: 30))
         keep("05-home")
         element("home.arrange").tap()
         keep("06-home-arrange")
@@ -82,32 +82,32 @@ final class ScreenTour: XCTestCase {
         cards.firstMatch.press(forDuration: 0.8)
         keep("08-home-menu")
         choose("Rename")
-        XCTAssertTrue(element("home.rename.field").waitForExistence(timeout: 5))
+        XCTAssertTrue(element("home.rename.field").comes())
         keep("09-rename")
         element("home.rename.save.cancel").tap()
-        XCTAssertTrue(element("home.speak").waitForExistence(timeout: 5))
+        XCTAssertTrue(element("home.speak").comes())
         cards.firstMatch.press(forDuration: 0.8)
         choose("Delete")
-        XCTAssertTrue(element("home.delete.confirm").waitForExistence(timeout: 5))
+        XCTAssertTrue(element("home.delete.confirm").comes())
         keep("10-delete")
         element("home.delete.confirm.cancel").tap()
-        XCTAssertTrue(element("home.speak").waitForExistence(timeout: 5))
+        XCTAssertTrue(element("home.speak").comes())
         app.buttons["Search"].firstMatch.tap()
-        if app.searchFields.firstMatch.waitForExistence(timeout: 5) {
+        if app.searchFields.firstMatch.comes() {
             app.searchFields.firstMatch.typeText("coffee")
         }
         keep("11-home-search")
 
         // A kept conversation, taken up again, and what can be done with it.
         app = launched(["MIND_LIBRARY": "sample"])
-        XCTAssertTrue(element("home.speak").waitForExistence(timeout: 30))
+        XCTAssertTrue(element("home.speak").comes(within: 30))
         app.buttons.matching(identifier: "home.conversation").element(boundBy: 1).tap()
-        XCTAssertTrue(element("session.more").waitForExistence(timeout: 5))
+        XCTAssertTrue(element("session.more").comes())
         keep("12-conversation-kept")
         element("session.more").tap()
         keep("13-conversation-more")
         choose("Preferences")
-        XCTAssertTrue(element("preferences.close").waitForExistence(timeout: 5))
+        XCTAssertTrue(element("preferences.close").comes())
         keep("14-preferences")
         app.swipeUp()
         keep("15-preferences-more")
@@ -125,38 +125,38 @@ final class ScreenTour: XCTestCase {
             Thread.sleep(forTimeInterval: 0.6)
             keep(name)
             app.navigationBars.buttons.firstMatch.tap()
-            XCTAssertTrue(element("preferences.close").waitForExistence(timeout: 5))
+            XCTAssertTrue(element("preferences.close").comes())
         }
 
         // What is new, as it is shown once after an update.
         app = launched(["MIND_NEWS": "1"])
-        XCTAssertTrue(element("version.continue").waitForExistence(timeout: 30))
+        XCTAssertTrue(element("version.continue").comes(within: 30))
         keep("22-news")
 
         // A request that cannot be asked, to see the conversation with words in it.
         app = launched(["MIND_AUTORUN": "What is on my calendar today?"])
-        XCTAssertTrue(element("session.close").waitForExistence(timeout: 30))
+        XCTAssertTrue(element("session.close").comes(within: 30))
         keep("23-conversation-said")
 
         // The question before a step that cannot be taken back, with nothing behind it.
         app = launched(["MIND_ASKS": "Tap “Delete Contact”|Contacts"])
-        XCTAssertTrue(element("approval.allow").waitForExistence(timeout: 30))
+        XCTAssertTrue(element("approval.allow").comes(within: 30))
         keep("24-approval")
         element("approval.refuse").tap()
         keep("25-refused")
 
         // Setup, as the first tap on Speak finds it on a new install, and as it stands with a model.
         app = launched(["MIND_START": "1", "MIND_SETUP": "", "MIND_PROVIDER": "claude"])
-        XCTAssertTrue(element("start.primary").waitForExistence(timeout: 30))
+        XCTAssertTrue(element("start.primary").comes(within: 30))
         element("start.primary").tap()
-        XCTAssertTrue(element("setup.close").waitForExistence(timeout: 10))
+        XCTAssertTrue(element("setup.close").comes(within: 10))
         keep("26-setup")
         app.swipeUp()
         keep("27-setup-more")
         app = launched(["MIND_SETUP": "1", "MIND_BASE": "http://127.0.0.1:9/v1", "MIND_MODEL": "none"])
-        XCTAssertTrue(element("home.speak").waitForExistence(timeout: 30))
+        XCTAssertTrue(element("home.speak").comes(within: 30))
         element("home.speak").tap()
-        XCTAssertTrue(element("setup.continue").waitForExistence(timeout: 10))
+        XCTAssertTrue(element("setup.continue").comes(within: 10))
         keep("28-setup-ready")
     }
 }

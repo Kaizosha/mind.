@@ -27,9 +27,6 @@ final class LiveActivityTests: XCTestCase {
         app.launchEnvironment["MIND_LIBRARY"] = "none"
         // The server has no address, and Setup would come up for that: it is passed over here.
         app.launchEnvironment["MIND_SETUP"] = "0"
-        app.launch()
-        // The conversation is up above Home and, as far as the screen knows, listening.
-        XCTAssertTrue(app.descendants(matching: .any)["session.heard"].waitForExistence(timeout: Self.patience))
     }
 
     override func tearDown() async throws {
@@ -47,12 +44,17 @@ final class LiveActivityTests: XCTestCase {
     private var allow: XCUIElement { springboard.buttons["Allow this step"].firstMatch }
     private var refuse: XCUIElement { springboard.buttons["Don’t allow this step"].firstMatch }
 
-    /// Starts the app again with a step to ask about. Nothing stands behind the question.
+    /// Starts the app. The conversation is up above Home and, as far as the screen knows, listening.
+    private func listen() {
+        app.launch()
+        XCTAssertTrue(app.descendants(matching: .any)["session.heard"].comes(within: Self.patience))
+    }
+
+    /// Starts the app with a step to ask about as well. Nothing stands behind the question.
     private func ask(_ question: String) {
-        app.terminate()
         app.launchEnvironment["MIND_ASKS"] = question
         app.launch()
-        XCTAssertTrue(app.descendants(matching: .any)["approval.allow"].waitForExistence(timeout: Self.patience))
+        XCTAssertTrue(app.descendants(matching: .any)["approval.allow"].comes(within: Self.patience))
     }
 
     /// A line of the conversation with these words in it.
@@ -72,11 +74,6 @@ final class LiveActivityTests: XCTestCase {
         top.press(forDuration: 0.05, thenDragTo: low)
     }
 
-    private func gone(_ element: XCUIElement, within seconds: TimeInterval = 10) -> Bool {
-        let leaves = expectation(for: NSPredicate(format: "exists == false"), evaluatedWith: element)
-        return XCTWaiter().wait(for: [leaves], timeout: seconds) == .completed
-    }
-
     private func keep(_ name: String) {
         guard !folder.isEmpty else { return }
         Thread.sleep(forTimeInterval: 0.8)
@@ -85,51 +82,59 @@ final class LiveActivityTests: XCTestCase {
     }
 
     func testMicOffPausesTheSessionAndMicOnCarriesItOn() {
+        listen()
         showTheList()
-        XCTAssertTrue(off.waitForExistence(timeout: 15), "the Live Activity is up while it listens")
-        XCTAssertTrue(says("listening").exists)
+        XCTAssertTrue(off.comes(within: 15), "the Live Activity is up while it listens")
+        XCTAssertTrue(says("listening").comes())
         keep("20-activity-listening")
         off.tap()
 
         // Paused and not gone: the activity stays, with the way to carry on and the way to end.
-        XCTAssertTrue(on.waitForExistence(timeout: 10), "Mic Off keeps the activity")
-        XCTAssertTrue(end.exists)
-        XCTAssertTrue(says("paused").exists)
-        XCTAssertTrue(says("the microphone is off").exists)
-        XCTAssertFalse(off.exists)
+        XCTAssertTrue(on.comes(within: 10), "Mic Off keeps the activity")
+        XCTAssertTrue(end.comes())
+        XCTAssertTrue(says("paused").comes())
+        XCTAssertTrue(says("the microphone is off").comes())
+        XCTAssertTrue(off.goes())
         keep("21-activity-paused")
 
         on.tap()
-        XCTAssertTrue(off.waitForExistence(timeout: 10), "Mic On carries the session on")
-        XCTAssertTrue(says("listening").exists)
+        XCTAssertTrue(off.comes(within: 10), "Mic On carries the session on")
+        XCTAssertTrue(says("listening").comes())
 
         // And the cross ends it for good.
         off.tap()
-        XCTAssertTrue(end.waitForExistence(timeout: 10))
+        XCTAssertTrue(end.comes(within: 10))
         end.tap()
-        XCTAssertTrue(gone(on), "End takes the activity away")
+        XCTAssertTrue(on.goes(within: 10), "End takes the activity away")
     }
 
-    /// A paused session is still there after the app has been ended. The system starts the app again for
-    /// the button alone, with no window, and with nothing on its command line: the microphone is real
-    /// then, and on a simulator the app has no leave to open it. It says so, and stays paused.
-    func testAPausedSessionOutlivesTheApp() {
+    /// The app's own microphone button pauses as well, and says so. A paused session is still there after
+    /// the app has been ended. The system starts the app again for the button alone, with no window, and
+    /// with nothing on its command line: the microphone is real then, and on a simulator the app has no
+    /// leave to open it. It says so, and stays paused.
+    func testASessionPausedInTheAppOutlivesIt() {
+        listen()
+        let button = app.descendants(matching: .any)["session.action"]
+        XCTAssertEqual(button.label, "Turn the microphone off")
+        button.tap()
+        XCTAssertTrue(holds { button.label == "Turn the microphone on" })
+        keep("23-conversation-paused")
+
         showTheList()
-        XCTAssertTrue(off.waitForExistence(timeout: 15))
-        off.tap()
-        XCTAssertTrue(on.waitForExistence(timeout: 10))
+        XCTAssertTrue(on.comes(within: 15), "the activity is still up, and paused")
+        XCTAssertTrue(says("paused").comes())
 
         app.terminate()
         Thread.sleep(forTimeInterval: 1)
         XCTAssertTrue(on.exists, "ending the app leaves the paused session on the screen")
 
         on.tap()
-        XCTAssertTrue(says("open mind. to turn it on").waitForExistence(timeout: 20), "the app was started for the button, and answered")
+        XCTAssertTrue(says("open mind. to turn it on").comes(within: 20), "the app was started for the button, and answered")
         XCTAssertTrue(on.exists)
         keep("22-activity-trouble")
 
         end.tap()
-        XCTAssertTrue(gone(on), "End works with the app started for it too")
+        XCTAssertTrue(on.goes(within: 10), "End works with the app started for it too")
     }
 
     /// A step that waits is allowed from the Live Activity with the app behind: by a tap there, on the
@@ -137,44 +142,30 @@ final class LiveActivityTests: XCTestCase {
     func testAStepIsAllowedFromTheLiveActivity() {
         ask("Tap “Send”|Messages")
         showTheList()
-        XCTAssertTrue(allow.waitForExistence(timeout: 15), "the question is in the Live Activity")
-        XCTAssertTrue(refuse.exists)
-        XCTAssertTrue(says("Tap “Send” in Messages").exists)
+        XCTAssertTrue(allow.comes(within: 15), "the question is in the Live Activity")
+        XCTAssertTrue(refuse.comes())
+        XCTAssertTrue(says("Tap “Send” in Messages").comes())
         keep("24-activity-question")
         allow.tap()
-        XCTAssertTrue(gone(allow), "answered, the question leaves the activity")
+        XCTAssertTrue(allow.goes(within: 10), "answered, the question leaves the activity")
 
         app.activate()
-        XCTAssertTrue(said("Allowed: Tap “Send”.").waitForExistence(timeout: 10))
-        XCTAssertFalse(app.descendants(matching: .any)["approval.allow"].exists, "and leaves the app's own sheet")
+        XCTAssertTrue(said("Allowed: Tap “Send”.").comes(within: 10))
+        XCTAssertTrue(app.descendants(matching: .any)["approval.allow"].goes(), "and leaves the app's own sheet")
     }
 
     /// And refused from there. The step is one that destroys, which is drawn in red.
     func testAStepIsRefusedFromTheLiveActivity() {
         ask("Tap “Delete Contact”|Contacts")
         showTheList()
-        XCTAssertTrue(refuse.waitForExistence(timeout: 15), "the question is in the Live Activity")
-        XCTAssertTrue(says("Tap “Delete Contact” in Contacts").exists)
+        XCTAssertTrue(refuse.comes(within: 15), "the question is in the Live Activity")
+        XCTAssertTrue(says("Tap “Delete Contact” in Contacts").comes())
         keep("25-activity-question-costs")
         refuse.tap()
-        XCTAssertTrue(gone(refuse), "answered, the question leaves the activity")
+        XCTAssertTrue(refuse.goes(within: 10), "answered, the question leaves the activity")
 
         app.activate()
-        XCTAssertTrue(said("Not allowed: Tap “Delete Contact”.").waitForExistence(timeout: 10))
+        XCTAssertTrue(said("Not allowed: Tap “Delete Contact”.").comes(within: 10))
         XCTAssertFalse(said("Allowed: Tap").exists)
-    }
-
-    /// The app's own microphone button pauses as well, and says so.
-    func testTheAppsOwnButtonPausesToo() {
-        let button = app.descendants(matching: .any)["session.action"]
-        XCTAssertEqual(button.label, "Turn the microphone off")
-        button.tap()
-        let paused = NSPredicate(format: "label == %@", "Turn the microphone on")
-        wait(for: [expectation(for: paused, evaluatedWith: button)], timeout: 5)
-        keep("23-conversation-paused")
-
-        showTheList()
-        XCTAssertTrue(on.waitForExistence(timeout: 15), "the activity is still up, and paused")
-        XCTAssertTrue(says("paused").exists)
     }
 }

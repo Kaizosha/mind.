@@ -3,22 +3,28 @@
 ## The checks
 
 ```sh
-Scripts/check            # everything below
+Scripts/check            # everything below, on an iPad and then an iPhone: before it ships
+Scripts/check phone      # the same without the iPad: while you work
 Scripts/check unit       # the unit tests alone, which take seconds
 Scripts/check pictures   # a picture of every screen
+Scripts/check rest       # shuts the simulators down
 ```
+
+Everything, the Pilot too, is built once, while the first simulator starts, and the runs that follow only run it. One check runs at a time: a second one waits, and so does `Scripts/pilot start`, which builds into the same folder. A run that ends with exit code 3 was stopped for the Mac's sake, because the disk was nearly full, and says nothing about the change.
 
 | What | Where | What it covers |
 |---|---|---|
 | Unit tests | `Tests/` | The agent's loop against scripted engines and a scripted Pilot; both wire formats, from recorded streams; the Operator's care, where it puts a question and when a tap waits for the Live Activity to close; what the Live Activity shows, and that an answer given in it reaches only the question it was shown for; the screen as text; the name, attention, echo and pauses of the voice; JSON that keeps its order and digits; conversations as they are kept, ordered, searched and taken up again, and what a model is told of one it is new to; Home's columns and what a card says; when a screen has come to rest, played as pictures; the way a finger takes to put down what it drags; the mark that opens the app, and where each part of it is at each moment; that nothing Shortcuts shows names a device, which Apple refuses in an upload; what mind. takes before it can be asked anything, what of that stops Speak and what stops Send, and that Setup is owed until it has been seen. |
-| UI tests | `UITests/LaunchTests.swift` | The kit's rules (the opening, Start, How to Use, turning), then the app's own: Start leads on to Setup and Setup to the conversation, Setup comes once by itself whatever is ready, Speak and what is typed wait behind it for a model, Start leads on to Home, the opening gives way to Home from then on, what is typed is asked, kept and taken up again, search, arranging Home, renaming, pinning and deleting, every page of Preferences, what is new after an update, the quick action under the icon, that the Pilot's mark stays readable under every sheet, and the question before a risky step: refused by its button, refused by closing the sheet, allowed only by its own button. |
+| UI tests | `UITests/LaunchTests.swift` | The kit's rules (the opening, Start, How to Use, turning), then the app's own: Start leads on to Setup and Setup to the conversation, Setup comes once by itself whatever is ready, Speak and what is typed wait behind it for a model, Start leads on to Home, the opening gives way to Home from then on, Home is where it was once a conversation has closed, what is typed is asked, kept and taken up again, search, arranging Home, renaming, pinning and deleting, every page of Preferences, what is new after an update, the quick action under the icon, that the Pilot's mark stays readable under every sheet, and the question before a risky step: refused by its button, refused by closing the sheet, allowed only by its own button. |
 | UI tests | `UITests/LiveActivityTests.swift` | The Live Activity's buttons, pressed in the list pulled down over the Home Screen: Mic Off pauses the session and keeps the activity, Mic On carries it on, the cross ends it, a paused session outlives the app, which the system starts again for the button, and a question put while the app is behind is allowed there and refused there. The microphone is acted out (`MIND_VOICE=pretend`). |
 | Screen tour | `UITests/ScreenTour.swift` | Walks every screen and keeps a picture of each. Skipped unless a folder is named for the pictures. |
-| The Pilot | `mindPilot` scheme | Built, so that it compiles. It is tried for real with `Scripts/pilot`. |
+| The Pilot | `mindPilot` target | Built with the rest, so that it compiles. It is tried for real with `Scripts/pilot`. |
 
-The UI tests launch the app with `MIND_VOICE=0`, `MIND_SPEAKS=0` and `MIND_SOUNDS=0` and a server with no address: nothing asks for the microphone, nothing is said or sounded out of the Mac, and nothing is sent anywhere. They also set `MIND_LIBRARY`, so that no conversation is read from the simulator or left on it, and Home is arranged as on a new install whatever an earlier run chose; `MIND_CHOICES=none`, so that the choices of a run are its own; and `MIND_SETUP=0`, so that Setup is passed over, as it is for whoever has a model. The checks of Setup itself let it come up, and type a server's address and a model's name into it. No check types a key, and none writes the simulator's keychain. One check is the exception: the quick action under the icon is chosen on the Home Screen, where the system starts the app with nothing given to it. It asks nothing. The Live Activity's tests use `MIND_VOICE=pretend`, and `Scripts/check` first refuses the app the simulator's microphone, which is the Mac's: when the system starts the app again for a button it has no command line, and must find no leave to listen.
+The UI tests launch the app with `MIND_VOICE=0`, `MIND_SPEAKS=0` and `MIND_SOUNDS=0` and a server with no address: nothing asks for the microphone, nothing is said or sounded out of the Mac, and nothing is sent anywhere. They also set `MIND_LIBRARY`, so that no conversation is read from the simulator or left on it, and Home is arranged as on a new install whatever an earlier run chose; `MIND_CHOICES=none`, so that the choices of a run are its own; and `MIND_SETUP=0`, so that Setup is passed over, as it is for whoever has a model. The checks of Setup itself let it come up, and type a server's address and a model's name into it. The opening is passed over too (`MIND_OPENING=0`), but for the two checks of what it leads to. No check types a key, and none writes the simulator's keychain. One check is the exception: the quick action under the icon is chosen on the Home Screen, where the system starts the app with nothing given to it. It asks nothing. The Live Activity's tests use `MIND_VOICE=pretend`, and `Scripts/check` first refuses the app the simulator's microphone, which is the Mac's: when the system starts the app again for a button it has no command line, and must find no leave to listen.
 
 The simulators are named `mind iPhone` and `mind iPad`. Ask for them by name, never as `booted`.
+
+What makes a UI test slow is each start of the app, about five seconds, most of it XCTest's own, and waiting. So a test goes on through several screens where one leads to the next, and waits with `comes`, `goes` and `holds` from `UITests/Waiting.swift`: XCTest's `waitForExistence` sleeps a second before it first looks.
 
 ## Trying it for real
 
@@ -66,6 +72,7 @@ Set in the environment when the app is launched, by Xcode, `simctl` or `devicect
 | `MIND_ASKS_AFTER=5` | Puts that question this many seconds after the app is up, and not at once: time to leave the app, so that it is asked in the Live Activity. Debug builds only. |
 | `MIND_LIBRARY=none` | Conversations last as long as the app runs: none is read from the device and none is left on it. Home's arrangement is the run's own too. |
 | `MIND_LIBRARY=sample` | The same, and the run begins with conversations that were made up. Debug builds only. |
+| `MIND_OPENING=0` | The opening is not played, and the first screen is there at once. |
 | `MIND_START=1`, `MIND_START=0` | Start is shown, or passed over, whatever the app remembers. Nothing is remembered of it from such a run. |
 | `MIND_NEWS=1` | What is new is shown above Home, whatever has been seen. |
 | `MIND_SETUP=1`, `MIND_SETUP=0` | Setup comes up before a conversation whatever is ready, or never by itself whatever is missing. Nothing is remembered of it from such a run. |

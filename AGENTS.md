@@ -31,9 +31,11 @@ It is an agent that works the iPhone it is on: the app listens and thinks, and a
 ## Checks
 
 ```sh
-Scripts/check            # unit tests, UI tests on an iPhone and an iPad simulator, a build of the Pilot
+Scripts/check phone      # while you work: unit tests, UI tests on an iPhone simulator, a build of the Pilot
+Scripts/check            # before it ships: the same, and the UI tests on an iPad simulator too
 Scripts/check unit       # the unit tests alone
-Scripts/check pictures   # a picture of every screen, to look at a change
+Scripts/check pictures   # a picture of every screen, to look at a change; it names the folder they are in
+Scripts/check rest       # shuts the simulators down
 ```
 
 It uses simulators named `mind iPhone` and `mind iPad` and makes them when they are missing. Ask for a simulator by name, never as `booted`: other work on the same Mac may have its own running. Build output goes to `~/Library/Developer/Xcode/DerivedData/mind-build`, never into this folder, which iCloud may keep.

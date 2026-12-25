@@ -1,16 +1,34 @@
 #!/bin/sh
-# Every check, on simulators of the project's own: the unit tests and the UI tests on an iPhone, the UI
-# tests on an iPad, and a build of the Pilot. Run it before a change is called done.
+# Every check, on simulators of the project's own: a build of everything, the Pilot with it, the unit
+# tests, and the UI tests on an iPad and on an iPhone. Run it before a change is called done.
 #
-#     Scripts/check            everything
+#     Scripts/check            everything, which a change has to pass before it ships
+#     Scripts/check phone      the same without the iPad, which takes half the time: for while you work
 #     Scripts/check unit       the unit tests alone, which take seconds
 #     Scripts/check pictures   the screen tour, with a picture of every screen left in a folder it names
+#     Scripts/check rest       shuts the project's simulators down, when the work is over
 #
 # The simulators are named mind iPhone and mind iPad, and are made when they are missing. Other work on
 # this Mac may have simulators of its own running, so these are asked for by name and never as "booted".
 #
 # What is built goes beside Xcode's own, not in this folder: a folder iCloud keeps, as Desktop often is,
 # would have it uploaded, and taken off this Mac again in the middle of a build.
+#
+# Everything is built once, while the first simulator starts, and the runs that follow only run it.
+#
+# It looks after the Mac it runs on, which other work shares. A simulator that has run holds gigabytes of
+# disk, and of memory while it is up, so:
+#
+#   - One check at a time. A second one waits for the first, and does not build over it. Scripts/pilot
+#     waits too, and is waited for, while it builds.
+#   - One of the two simulators up at a time. After everything both are shut down. After the rest the
+#     iPhone's is left up, because the next run is then seconds and not a minute.
+#   - Room for a simulator: with less than MIND_CHECK_ROOM megabytes free, 5000 unless said, the iPad's is
+#     emptied before the iPhone's is started. Nothing but these checks uses it. The iPhone's is never
+#     emptied, because the app is tried by hand on it too.
+#   - A floor under a run: MIND_CHECK_FLOOR megabytes free, 1300 unless said. A run that takes the disk
+#     below it is stopped and says so, before the Mac itself has nothing left to write on, and no
+#     simulator is started within 700 of it.
 set -eu
 cd "$(dirname "$0")/.."
 
@@ -18,65 +36,179 @@ DERIVED="$HOME/Library/Developer/Xcode/DerivedData/mind-build"
 LOG="$DERIVED/check.log"
 PHONE="mind iPhone"
 PAD="mind iPad"
+ROOM="${MIND_CHECK_ROOM:-5000}"
+FLOOR="${MIND_CHECK_FLOOR:-1300}"
+WORK=""
+STARTING=""
+REST_PHONE=""
+REST_PAD=""
 mkdir -p "$DERIVED"
+
+# Megabytes free where the simulators and what is built are kept.
+free() {
+    df -m "$HOME/Library/Developer" | awk 'NR == 2 { print $4 }'
+}
 
 simulator() {
     xcrun simctl list devices available | grep -q "^    $1 (" || xcrun simctl create "$1" "$2" > /dev/null
 }
 
-step() {
-    what="$1"
-    shift
-    printf '%s\n' "$what"
-    if ! "$@" > "$LOG" 2>&1; then
-        grep -E "error:|failed|\*\* " "$LOG" | tail -30
-        printf 'Failed: %s\nEverything it said is in %s\n' "$what" "$LOG"
-        exit 1
-    fi
-    grep -E "Executed [0-9]+ tests|Test run with|\*\* " "$LOG" | tail -2
+up() {
+    xcrun simctl list devices | grep -q "^    $1 ([0-9A-F-]*) (Booted)"
 }
 
+down() {
+    xcrun simctl shutdown "$1" > /dev/null 2>&1 || true
+}
+
+# Megabytes a simulator holds on the disk. Nothing for one that was never made.
+holds() {
+    id=$(xcrun simctl list devices | sed -n "s/^    $1 (\([0-9A-F-]*\)) .*/\1/p" | head -1)
+    if [ -n "$id" ]; then
+        du -sm "$HOME/Library/Developer/CoreSimulator/Devices/$id" 2> /dev/null | awk '{ print $1 }'
+    fi
+}
+
+# One at a time: they would build into the same folder and drive the same simulator. The system keeps the lock,
+# and lets go of it when this and what it started have ended, however that came about.
+hold() {
+    exec 9> "$DERIVED/lock"
+    if ! lockf -s -t 0 9; then
+        printf 'Another check or build is running here. Waiting for it.\n'
+        lockf -s 9
+    fi
+}
+
+finish() {
+    if [ -n "$WORK" ]; then kill "$WORK" 2> /dev/null || true; fi
+    if [ -n "$STARTING" ]; then kill "$STARTING" 2> /dev/null || true; fi
+    if [ -n "$REST_PAD" ]; then down "$PAD"; fi
+    if [ -n "$REST_PHONE" ]; then down "$PHONE"; fi
+}
+trap finish EXIT
+trap 'exit 130' INT TERM
+
+# Brings the simulator $1 up with room to run in, and deaf. $2 is the other one, which is shut down first.
+#
 # The Live Activity's buttons are pressed with the app ended too. The system starts it again then, with
 # nothing on its command line, and it must find no leave to listen: a simulator's microphone is the Mac's.
-deaf() {
+start() {
+    if up "$2"; then down "$2"; fi
+    if ! up "$1" && [ "$(free)" -lt "$ROOM" ]; then
+        held=$(holds "$2")
+        if [ "$2" = "$PAD" ] && [ "${held:-0}" -gt 500 ]; then
+            printf 'The disk has %s MB free. Emptying the simulator %s, which holds %s MB, to make room.\n' "$(free)" "$2" "$held"
+            xcrun simctl erase "$2" > /dev/null 2>&1 || true
+        fi
+        if [ "$(free)" -lt $((FLOOR + 700)) ]; then
+            printf 'Not started: the disk has %s MB free, and a simulator needs more than that to start. Make some room and run it again.\n' "$(free)"
+            if [ "$2" = "$PHONE" ] && [ "${held:-0}" -gt 500 ]; then
+                printf 'The simulator %s holds %s MB. Emptying it loses what was set up in it by hand: xcrun simctl erase "%s"\n' "$2" "$held" "$2"
+            fi
+            exit 3
+        fi
+    fi
     xcrun simctl boot "$1" > /dev/null 2>&1 || true
     xcrun simctl bootstatus "$1" > /dev/null 2>&1 || true
     xcrun simctl privacy "$1" revoke microphone org.kaizosha.mind > /dev/null 2>&1 || true
 }
 
-tests() {
-    name="$1"
+# Runs what follows its name, with the disk watched meanwhile.
+step() {
+    what="$1"
     shift
-    xcodebuild test -project mind.xcodeproj -scheme mind -destination "platform=iOS Simulator,name=$name" \
-        -derivedDataPath "$DERIVED" "$@"
+    began=$(date +%s)
+    printf '%s\n' "$what"
+    "$@" > "$LOG" 2>&1 &
+    WORK=$!
+    low=""
+    while kill -0 "$WORK" 2> /dev/null; do
+        if [ "$(free)" -lt "$FLOOR" ]; then
+            low=$(free)
+            kill "$WORK" 2> /dev/null || true
+            break
+        fi
+        sleep 1
+    done
+    if wait "$WORK"; then code=0; else code=$?; fi
+    WORK=""
+    if [ -n "$low" ]; then
+        printf 'Stopped: the disk fell to %s MB free, under the floor of %s. That is the Mac and not the change: make some room and run it again.\n' "$low" "$FLOOR"
+        exit 3
+    fi
+    if [ "$code" -ne 0 ]; then
+        # What went wrong, and not what the app logs of a connection that failed, as some are meant to in a test.
+        grep -E "error:|✘|↳|\*\* " "$LOG" | tail -30
+        printf 'Failed: %s\nEverything it said is in %s\n' "$what" "$LOG"
+        exit 1
+    fi
+    grep -E "Executed [0-9]+ tests|Test run with|\*\* " "$LOG" | tail -2
+    printf 'That took %s seconds.\n' "$(($(date +%s) - began))"
 }
 
+# These take the place of the shell that step starts them in, so that stopping one stops xcodebuild.
+everything() {
+    exec xcodebuild build-for-testing -project mind.xcodeproj -scheme mind -destination "platform=iOS Simulator,name=$1" \
+        -derivedDataPath "$DERIVED"
+}
+
+# Runs what was built: the simulator $1, and the tests $2.
+tests() {
+    exec xcodebuild test-without-building -project mind.xcodeproj -scheme mind -destination "platform=iOS Simulator,name=$1" \
+        -derivedDataPath "$DERIVED" "-only-testing:$2"
+}
+
+# Builds everything while the simulator $1 starts. $2 is the other one, as for start.
+ready() {
+    start "$1" "$2" &
+    STARTING=$!
+    step "Building." everything "$1"
+    if wait "$STARTING"; then STARTING=""; else exit $?; fi
+}
+
+case "${1:-all}" in
+unit | phone | pictures | all | rest) ;;
+*)
+    printf 'Scripts/check, or Scripts/check with phone, unit, pictures or rest\n'
+    exit 2
+    ;;
+esac
+
+hold
+if [ "${1:-all}" = rest ]; then
+    down "$PHONE"
+    down "$PAD"
+    exit 0
+fi
 python3 Scripts/generate-project.py > /dev/null
 simulator "$PHONE" "iPhone Air"
 
 case "${1:-all}" in
-unit)
-    step "The unit tests." tests "$PHONE" -only-testing:mindTests
+unit | phone)
+    ready "$PHONE" "$PAD"
+    step "The unit tests." tests "$PHONE" mindTests
+    if [ "$1" = phone ]; then
+        step "The UI tests on an iPhone." tests "$PHONE" mindUITests
+    fi
     ;;
 pictures)
     folder="$DERIVED/pictures"
     rm -rf "$folder"
-    TEST_RUNNER_MIND_PICTURES="$folder" step "The screen tour." tests "$PHONE" -only-testing:mindUITests/ScreenTour
+    export TEST_RUNNER_MIND_PICTURES="$folder"
+    ready "$PHONE" "$PAD"
+    step "The screen tour." tests "$PHONE" mindUITests/ScreenTour
     printf 'The pictures are in %s\n' "$folder"
     ;;
 all)
     simulator "$PAD" "iPad Pro 13-inch (M5)"
-    step "The unit tests." tests "$PHONE" -only-testing:mindTests
-    deaf "$PHONE"
-    step "The UI tests on an iPhone." tests "$PHONE" -only-testing:mindUITests
-    deaf "$PAD"
-    step "The UI tests on an iPad." tests "$PAD" -only-testing:mindUITests
-    step "A build of the Pilot." xcodebuild build-for-testing -project mind.xcodeproj -scheme mindPilot \
-        -destination "platform=iOS Simulator,name=$PHONE" -derivedDataPath "$DERIVED"
+    REST_PHONE=1
+    REST_PAD=1
+    # The iPad comes first, so that when the iPhone's turn comes its simulator is the one that can be emptied.
+    ready "$PAD" "$PHONE"
+    step "The unit tests." tests "$PAD" mindTests
+    step "The UI tests on an iPad." tests "$PAD" mindUITests
+    start "$PHONE" "$PAD"
+    step "The UI tests on an iPhone." tests "$PHONE" mindUITests
     printf 'Every check passed.\n'
-    ;;
-*)
-    printf 'Scripts/check, Scripts/check unit, or Scripts/check pictures\n'
-    exit 2
     ;;
 esac

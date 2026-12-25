@@ -23,7 +23,7 @@ final class MindInterface {
     private lazy var home = HomeViewController(hub: hub, stage: stage)
     /// The opening, until it has played. The kit has three openings and none of them is mind's.
     private var opening: OpeningViewController?
-    /// What the window shows first: the opening, or the kit's launch when there is no time for one.
+    /// What the window shows first: the opening, or the kit's launch when none is played.
     var first: UIViewController { opening ?? launch }
 
     /// How far the app has come since it was opened.
@@ -60,7 +60,7 @@ final class MindInterface {
             // Start has been seen, or there is no time for it now: Home follows the opening.
             launch.onOpeningFinished = { [weak self] _ in self?.arrive() }
         }
-        if !direct {
+        if !direct, hub.launch.opens {
             let opening = OpeningViewController(label: AppContent.name)
             opening.onPlayed = { [weak self] in self?.handOver() }
             self.opening = opening
