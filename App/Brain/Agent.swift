@@ -325,6 +325,8 @@ final class Agent {
 
         var said = record.isEmpty ? text : record + "\n\n" + text
         var opening = made.opensPlainly ? AppDirectory.opened(by: Name.calls(text) ?? text) : nil
+        // The app that longer words begin with, as "Open Settings and turn on Wi-Fi" does.
+        var first = made.opensPlainly ? AppDirectory.begun(by: Name.calls(text) ?? text) : nil
         var steps = 0
         conversation: while true {
             // A turn of the person's: what they said, and the screen as it is.
@@ -347,7 +349,7 @@ final class Agent {
                 }
             }
             lap("look", since: looked)
-            let told = said + "\n\n" + Prompt.moment(device: deviceName, system: systemName)
+            var told = said + "\n\n" + Prompt.moment(device: deviceName, system: systemName)
 
             if let app = opening, screen != nil, !hands.shows(app) {
                 // Nothing here is for a model to work out, so none is waited for or paid for.
@@ -377,6 +379,33 @@ final class Agent {
                 continue conversation
             }
             opening = nil
+
+            if let app = first, screen != nil, hands.isBetweenApps, waiting.isEmpty {
+                // To such words a model's whole first reply was to open that app, every time but one in the
+                // runs that were recorded. So it is opened before the model is asked, and the model begins
+                // with the app's screen: one asking less, and the phone moves at once.
+                first = nil
+                let acted = Date()
+                let step = ToolCall(id: "opening", name: "open_app", input: ["name": .string(app)])
+                let done = try? await hands.perform([step]) { [weak self] doing in
+                    self?.show(doing)
+                }
+                lap("phone", since: acted)
+                if Task.isCancelled {
+                    // What was asked is kept, so that what is said next can go on from it.
+                    if !forgotten {
+                        turns.append(.person(told, screen: nil))
+                    }
+                    return .stopped
+                }
+                guard done?.outcomes.first?.failed == false, let shown = done?.screen else {
+                    // It did not open. The model is asked as it would have been, with the screen as it is now.
+                    continue conversation
+                }
+                screen = shown
+                told += "\n\n" + Prompt.opened(app)
+            }
+            first = nil
 
             if screen?.image != nil {
                 pictures += 1

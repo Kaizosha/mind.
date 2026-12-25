@@ -14,6 +14,7 @@
 - A lost network no longer ends the work. mind. says it is waiting for the network and goes on when it is back, for up to a minute. An answer that broke off is asked for again, and what had come of it is taken back.
 - What had arrived of an answer when you stopped it, or said something more, is never acted on.
 - "Open Maps", and nothing more, is done at once. No model is waited for or paid for.
+- "Open Settings and turn on Dark Mode" opens Settings at once, and the model starts from there. It used to be asked first, only to say that Settings should be opened.
 - A conversation taken up again after more than an hour goes on from what was said in it. The old screens are not sent again, which is quicker and costs less.
 - The line to the model is opened as you begin to type or say its name, and not when you have finished.
 - After a conversation closes, VoiceOver and Voice Control find what is on Home where it is. They looked some thirty points too low.

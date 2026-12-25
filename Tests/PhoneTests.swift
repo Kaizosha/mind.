@@ -376,6 +376,24 @@ struct DirectoryAndRiskTests {
         }
     }
 
+    @Test func theAppThatLongerWordsBeginWithIsKnown() {
+        #expect(AppDirectory.begun(by: "Open Settings and turn on Dark Mode") == "Settings")
+        #expect(AppDirectory.begun(by: "Please open the Clock app, then set a timer") == "Clock")
+        #expect(AppDirectory.begun(by: "open voice memos. Record this.") == "Voice Memos")
+        #expect(AppDirectory.begun(by: "In Calculator, work out 12 times 12") == "Calculator")
+        #expect(AppDirectory.begun(by: "In the Clock app set an alarm for seven") == "Clock")
+        // A request that is only to open it belongs to `opened(by:)`. A browser or a map, a question, and
+        // whatever is no app's own name at the very beginning are for the model.
+        for words in [
+            "Open Settings", "Open Maps and find coffee", "Open Safari and look up the weather", "open Google Maps, then find a bakery",
+            "In Settings, how do I turn on Dark Mode?", "In Calculator, what is 12 times 12?", "Open Home and turn off the lights",
+            "open mind and say hello", "Open timer and start it", "In general, be brief", "Open Settings and", "in Notes add milk",
+            "don't open Settings and change anything", "Tell me a story and open Settings",
+        ] {
+            #expect(AppDirectory.begun(by: words) == nil, "\(words)")
+        }
+    }
+
     @Test func knowsWhichLabelsToAskAbout() {
         #expect(Risk.word(in: "Send") == "send")
         #expect(Risk.word(in: "Delete Account…") == "delete")

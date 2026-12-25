@@ -93,6 +93,21 @@ import Testing
         #expect(brief.steps.isEmpty)
     }
 
+    /// "Open Settings and …": mind. has opened the app before the model is asked, and says so after the words.
+    @Test func anAppOpenedBeforeTheAskingIsAStepDone() {
+        let words = "Open Settings and turn on airplane mode" + Self.moment
+        let brief = Self.brief([.person(words + "\n\n" + Prompt.opened("Settings"), screen: Self.view(Self.settings))])
+        #expect(brief.prompt.contains("Task: " + words + "\nSteps already done:\n1. Opened Settings.\n"))
+        #expect(!brief.prompt.contains("mind has opened"))
+        #expect(brief.task == "Open Settings and turn on airplane mode")
+        #expect(brief.steps == ["Opened Settings."])
+        // There is more to do than to open it.
+        #expect(brief.finished == nil)
+
+        #expect(Prompt.opened(in: words) == nil)
+        #expect(Prompt.opened(in: "one\n\ntwo" + Self.moment + "\n\n" + Prompt.opened("Voice Memos"))?.app == "Voice Memos")
+    }
+
     @Test func whatWasDoneAndWhatWasAddedAreSaid() {
         let brief = Self.brief([
             .person("Open Settings" + Self.moment, screen: nil),

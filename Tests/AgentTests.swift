@@ -314,6 +314,98 @@ struct AgentTests {
         #expect(kit.engine.requests.count == 1)
     }
 
+    /// "Open Settings and …": the app is opened before the model is asked, and the model begins with its screen.
+    @Test func theAppThatLongerWordsBeginWithIsOpenedFirst() async {
+        let kit = Kit([.reply(.says("General is there."))], opensPlainly: true)
+        kit.agent.send("Hey mind, open Settings and tell me what is in it")
+        await kit.agent.finish()
+        #expect(kit.endings == [.answered("General is there.")])
+        // A look, then the opening with a look at what it led to. The model is asked once, and has nothing to open.
+        #expect(kit.pilot.requests.map { $0.actions.map(\.kind) } == [[], [.openApp]])
+        #expect(kit.pilot.requests.map { $0.observe != nil } == [true, true])
+        #expect(kit.engine.requests.count == 1)
+        #expect(kit.agent.entries.map(\.text) == ["Hey mind, open Settings and tell me what is in it", "Opening Settings", "General is there."])
+        let turns = kit.engine.requests[0].turns
+        #expect(turns.count == 1)
+        guard case .person(let said, let screen) = turns[0] else {
+            Issue.record("The first turn is not the person's.")
+            return
+        }
+        #expect(said.hasPrefix("Hey mind, open Settings and tell me what is in it\n\n(It is "))
+        #expect(said.hasSuffix(".)\n\n(mind has opened Settings for this already.)"))
+        #expect(screen?.text.contains("General") == true)
+    }
+
+    /// Where the words may be about the app in front, or opening is not sure to be the first step, the model
+    /// is asked first, as it always was.
+    @Test(arguments: ["another app in front", "no Pilot", "an app that does not open", "a browser", "a question", "not switched on"])
+    func theModelIsAskedFirstWhenTheFirstStepIsNotSure(_ why: String) async {
+        let other = Fixture.screen(app: "com.apple.podcasts", [Fixture.element("tab", "Library", x: 60, y: 780)])
+        let kit = Kit([.reply(.says("Asked."))], opensPlainly: why != "not switched on") { request, index in
+            switch why {
+            case "no Pilot": throw PilotUnreachable(detail: "Could not connect to the server.")
+            case "an app that does not open" where !request.actions.isEmpty:
+                return PilotResponse(ok: false, error: "It may not be installed.", notes: [], held: nil, observation: Screens.home, ms: 1)
+            case "an app that does not open": return Fixture.done(request, screen: Screens.home)
+            case "another app in front": return Fixture.done(request, screen: other)
+            default: return Fixture.done(request, screen: index == 0 ? Screens.home : Screens.settings)
+            }
+        }
+        let words = [
+            "a browser": "Open Safari and look up the weather", "a question": "In Settings, how do I turn on Dark Mode?",
+        ][why] ?? "Open Settings and turn on Dark Mode"
+        kit.agent.send(words)
+        await kit.agent.finish()
+        #expect(kit.endings == [.answered("Asked.")])
+        #expect(kit.engine.requests.count == 1)
+        // Nothing was opened before the asking, but for the app that would not open.
+        #expect(kit.pilot.requests.filter { !$0.actions.isEmpty }.count == (why == "an app that does not open" ? 1 : 0))
+        guard case .person(let said, _) = kit.engine.requests[0].turns.first else {
+            Issue.record("The first turn is not the person's.")
+            return
+        }
+        #expect(!said.contains("has opened"))
+    }
+
+    @Test func stoppingWhileTheAppOpensKeepsWhatWasAsked() async {
+        let kit = Kit([.reply(.says("Going on."))], opensPlainly: true) { request, index in
+            if !request.actions.isEmpty {
+                // An app that takes its time to come up.
+                Thread.sleep(forTimeInterval: 0.3)
+            }
+            return Fixture.done(request, screen: index == 0 ? Screens.home : Screens.settings)
+        }
+        kit.agent.send("Open Settings and turn on Dark Mode")
+        await Self.until { kit.pilot.requests.count == 2 }
+        kit.agent.stop()
+        await kit.agent.finish()
+        #expect(kit.endings == [.stopped])
+        #expect(kit.engine.requests.isEmpty)
+
+        kit.agent.send("Go on")
+        await kit.agent.finish()
+        #expect(kit.endings.last == .answered("Going on."))
+        let turns = kit.engine.requests[0].turns
+        #expect(turns.count == 2)
+        guard case .person(let said, nil) = turns[0] else {
+            Issue.record("The first turn is not the person's, or carries a screen.")
+            return
+        }
+        #expect(said.hasPrefix("Open Settings and turn on Dark Mode\n\n(It is "))
+        #expect(!said.contains("has opened"))
+    }
+
+    @Test func wordsAddedBeforeTheWorkBeginsLeaveTheFirstStepToTheModel() async {
+        let kit = Kit([.reply(.says("Asked."))], opensPlainly: true)
+        kit.agent.send("Open Settings and turn on Dark Mode")
+        // Before the work has begun its first step.
+        kit.agent.send("no, leave it as it is")
+        await kit.agent.finish()
+        #expect(kit.endings == [.answered("Asked.")])
+        #expect(kit.engine.requests.count == 1)
+        #expect(kit.pilot.requests.allSatisfy { $0.actions.isEmpty })
+    }
+
     @Test func aConversationLeftForAnHourIsPutDownAndNotReadAgain() async {
         var time = Date(timeIntervalSince1970: 1_800_000_000)
         let looks = ScriptedEngine.Step.reply(.calls([Fixture.call("wait", ["seconds": 0])]))

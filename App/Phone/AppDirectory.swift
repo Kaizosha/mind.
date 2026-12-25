@@ -128,6 +128,38 @@ enum AppDirectory {
         return table.first { $0.name.lowercased() == asked && $0.name != "Home" && $0.name != "mind" }?.name
     }
 
+    /// Longer words that begin by naming an app: "Open Settings and …", "Open the Clock app, …". What they
+    /// capture is what the app is called, and what follows it.
+    nonisolated(unsafe) private static let beginning = #/(?:please )?(?:open|launch)(?: up)?(?: the| my)? ([^,.;!?]+?)(?: app)?(?:,|\.| and| then) +(\S.*)/#
+
+    /// The same for words that say where the work is: "In Calculator, …", "In the Clock app …".
+    nonisolated(unsafe) private static let within = #/(?:please )?in (?:the |my )?([^,.;!?]+?)(?: app,?|,) +(\S.*)/#
+
+    /// What a question begins with. "In Settings, how do I …" may want an answer in words, and no app at all.
+    private static let questions: Set<String> = ["what", "which", "who", "when", "where", "why", "how", "is", "are", "do", "does", "can"]
+
+    /// Apps that `begun(by:)` leaves to the model, which often knows a shorter way into them than their
+    /// first screen: an address or a search that goes straight to its page.
+    private static let reachedByAddress: Set<String> = ["Safari", "Chrome", "Google", "Maps", "Google Maps"]
+
+    /// The app that longer words begin with, when they go on to ask for something in it. A model's first
+    /// step for such words is to open that app, so it can be opened before the model is asked. As for
+    /// `opened(by:)`, only an app's own name counts, at the very beginning.
+    static func begun(by words: String) -> String? {
+        let said = words.lowercased().trimmed
+        let asked: Substring
+        if let opens = said.wholeMatch(of: beginning) {
+            asked = opens.1
+        } else if let inside = said.wholeMatch(of: within), !questions.contains(String(inside.2.prefix { $0.isLetter })) {
+            asked = inside.1
+        } else {
+            return nil
+        }
+        return table.first {
+            $0.name.lowercased() == asked && $0.name != "Home" && $0.name != "mind" && !reachedByAddress.contains($0.name)
+        }?.name
+    }
+
     /// The app that is the Home Screen. Whatever iOS itself puts up, such as a question about a permission, is its too.
     static let homeScreen = "com.apple.springboard"
 

@@ -45,6 +45,18 @@ enum Prompt {
         "(It is \(now.formatted(date: .complete, time: .shortened)). This is \(device), running \(system).)"
     }
 
+    /// Said after the person's words, and after the note of the time, when the app they began with was
+    /// opened before the model was asked.
+    static func opened(_ app: String) -> String {
+        "(mind has opened \(app) for this already.)"
+    }
+
+    /// Words that end with such a note, taken apart: what stands before it, and the app it names.
+    static func opened(in words: String) -> (before: String, app: String)? {
+        guard let note = words.wholeMatch(of: #/(?s)(.*)\n\n\(mind has opened ([^\n]+) for this already\.\)/#) else { return nil }
+        return (String(note.1), String(note.2))
+    }
+
     /// What was said earlier in a conversation the model is new to, for saying alongside what the person
     /// asks next. It is given as a record to know, never as something to do. What was done on the phone
     /// then is left out: the screen as it is now says more than that would.

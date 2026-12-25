@@ -49,7 +49,7 @@ For each step: the job, the conversation so far, and the screen as it is now. Th
 
 A conversation that is taken up again more than an hour after it ended is sent as what was said in it, without the old screens. No provider still has it by then, and they would all be paid for and read again. A long one is cut short in the same way after sixty pictures.
 
-"Open Maps", and nothing more, is sent nowhere: mind. does that by itself, unless something of that name is on the screen.
+"Open Maps", and nothing more, is sent nowhere: mind. does that by itself, unless something of that name is on the screen. "Open Settings and turn on Wi-Fi" is sent, but only once Settings is open: the model is told that mind. has opened it, and starts from its screen.
 
 That means whatever is on the screen while mind. works is read by the model you chose. Choose one you trust with it, and for something private, Apple Intelligence keeps it on the phone.
 

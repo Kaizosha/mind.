@@ -82,6 +82,12 @@ struct AppleBrief: Equatable, @unchecked Sendable {
             switch turn {
             case .person(let text, let screen):
                 task = text
+                if let opened = Prompt.opened(in: text) {
+                    // The app that was opened before the model was asked is a step done, and is said as the
+                    // model's own steps are. A small model goes by that list.
+                    task = opened.before
+                    steps.append("Opened \(opened.app).")
+                }
                 if let screen { screens.append(screen.text) }
             case .outcomes(let outcomes, let screen, let said):
                 for outcome in outcomes {

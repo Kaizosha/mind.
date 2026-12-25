@@ -130,6 +130,11 @@ final class Operator {
         return app == "Settings" || (seen.elements ?? []).contains { $0.label.localizedCaseInsensitiveContains(app) }
     }
 
+    /// Whether no app is in front that the person's words could be about: mind's own window is, or the Home Screen.
+    var isBetweenApps: Bool {
+        seen?.app == ownBundle || seen?.app == AppDirectory.homeScreen
+    }
+
     /// Brings back the app that was being worked, when mind's own window has come in front of it.
     func returnToWork() async throws {
         guard isInFront(), let worked else { return }
