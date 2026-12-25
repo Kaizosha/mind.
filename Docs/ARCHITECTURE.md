@@ -16,6 +16,14 @@ mind. is built on that exception, and so it is two programs:
 
 They talk over HTTP on the loopback interface, port 28417. The Pilot is a test that never ends: it starts a small server and then serves until it is stopped.
 
+```
+ you ── voice or typing ──▶  mind.  (the app)                      the Pilot  (mindPilot-Runner)
+                             ears, voice and thinking               eyes and hands
+                             Listener ▶ Hub ▶ Agent ◀──▶ model      a UI test that never ends
+                                              │
+                                              └─ Operator ── HTTP on 127.0.0.1:28417 ──▶ observe · tap · type · swipe · open
+```
+
 Keeping the thinking in the app and only the hands in the Pilot is deliberate. The Pilot can do a great deal, so it is kept simple enough to read in one sitting, it decides nothing, and it answers nobody but mind.
 
 ## One request, start to end

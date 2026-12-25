@@ -2,6 +2,8 @@
 
 mind. does the listening, the seeing and the doing. The thinking is done by a model you choose in Preferences, under Model. Every one of them is given the same job (`App/Brain/Prompt.swift`), the same tools (`App/Phone/Toolbox.swift`) and the same screens.
 
+How to choose one, as the person using it, is in the manual: [Choosing a Model](../Manual/06-choosing-a-model.md). What leaves the iPhone for a model is there too: [What Leaves Your iPhone](../Manual/15-what-leaves-your-iphone.md).
+
 ## Claude
 
 The most able of the three, and the default. It needs an Anthropic API key, which you paste into the app yourself. The key is kept in the iPhone's keychain and goes only to Anthropic.

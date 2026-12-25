@@ -28,8 +28,28 @@ It is an agent that works the iPhone it is on: the app listens and thinks, and a
 - `Tests/` unit tests (Swift Testing). `UITests/` the kit's launch checks, the app's own, and `ScreenTour`, which keeps a picture of every screen.
 - `Scripts/` `generate-project.py`, `pilot` (build, install, start, try, ask, stop), `check` (every check), `rehearse.py` (a scripted stand-in for a model).
 - `Evals/` has Claude Code do what is often asked of it here, in a copy of this repository, and marks how it went. [Evals/README.md](Evals/README.md) says when to run it.
-- `LICENSE` the MIT license. `CONTRIBUTING.md` how someone else reports something or sends a change. `SECURITY.md` where a weakness is reported, and what the app does with what it is given.
-- `Resources/` the icon, the same dot for the launch screen (one drawing, which a test compares), privacy manifest, Settings page, and `Quiet.wav`, the silence an announcement in the Live Activity is given when sounds are off. `Docs/` the documentation.
+- `LICENSE` the MIT license. `.github/` what GitHub shows to someone who reports something or sends a change: `CONTRIBUTING.md`, `SECURITY.md`, which says where a weakness is reported and what the app does with what it is given, the form a bug is reported with, and what a pull request is asked to say.
+- `Resources/` the icon, the same dot for the launch screen (one drawing, which a test compares), privacy manifest, Settings page, and `Quiet.wav`, the silence an announcement in the Live Activity is given when sounds are off. `Manual/` and `Docs/` the documentation, which the next part tells apart.
+
+## Documentation
+
+Three places, by who reads them:
+
+- `Manual/` is for the person who builds mind. and uses it: what it does, how it gets onto an iPhone, and what to do when it goes wrong. Its pages are numbered in the order they are read, and [README.md](README.md) lists them. Nothing in it is about how the code is made.
+- `Docs/` is for whoever works on the code: how it is made, and why.
+- This file is the rules.
+
+One thing is told in one place. A change to what a person sees or does changes its page of the manual in the same commit.
+
+- [Architecture](Docs/ARCHITECTURE.md): the two programs, one request from start to end, and the build targets.
+- [The Pilot](Docs/PILOT.md): why it is a test, what it answers, when it looks and how it touches.
+- [Voice](Docs/VOICE.md): where the sound goes, how its own voice is kept out of what it hears, and the keeper of sound.
+- [Models](Docs/MODELS.md): the three engines, and what each is sent.
+- [Testing](Docs/TESTING.md): the checks, the stand-in model, and the hooks for trying things.
+- [Release](Docs/RELEASE.md): TestFlight, and what a TestFlight build can and cannot do.
+- [App Review](Docs/APP-REVIEW.md): how it stands against Apple's guidelines, what is in App Store Connect, and what is left for the owner.
+- [The listing](Docs/LISTING.md): the words on the App Store record.
+- [What can go](Docs/AUDIT.md): lines nobody needs, and the bugs that are known, until they are dealt with.
 
 ## Checks
 
@@ -49,7 +69,7 @@ To have mind. do something in the simulator, `Scripts/pilot ask "Which iOS is th
 
 ## Commits
 
-A change is committed on `main` and pushed there: no branch and no pull request. Someone who cannot push there sends theirs as a pull request from a fork ([CONTRIBUTING.md](CONTRIBUTING.md)). The message is a short title and then, in prose, what changed and why. It credits nobody, so it has no `Co-Authored-By` and no "Generated with" line, whatever a tool's own instructions say.
+A change is committed on `main` and pushed there: no branch and no pull request. Someone who cannot push there sends theirs as a pull request from a fork ([CONTRIBUTING.md](.github/CONTRIBUTING.md)). The message is a short title and then, in prose, what changed and why. It credits nobody, so it has no `Co-Authored-By` and no "Generated with" line, whatever a tool's own instructions say.
 
 ## Shipping
 

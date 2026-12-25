@@ -1,0 +1,28 @@
+name: Bug
+description: Something mind. did wrong, that you have seen for yourself. Not for help with building or using it.
+labels: [bug]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        mind. is one person's app, given away as source. Nobody is owed an answer here, and a clear report is the surest way to one.
+
+        Leave out what is private: a screenshot shows whatever was on the screen. Never paste a key.
+
+        Two things are not reported here. A step that sends, pays, deletes or resets, taken with no question first, and a weakness that could be used against someone's iPhone, are reported in private: the security page says where.
+
+  - type: input
+    id: setup
+    attributes:
+      label: iPhone, iOS, model and commit
+      placeholder: iPhone Air, iOS 27.3, Claude Opus 5.6, commit 1a2b3c4
+    validations:
+      required: true
+
+  - type: textarea
+    id: what
+    attributes:
+      label: What you asked, and what it did
+      description: The words you gave it, what it did instead, and how to see it happen again. For a fault in building or installing, the command and what it said.
+    validations:
+      required: true

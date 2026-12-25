@@ -1,0 +1,11 @@
+blank_issues_enabled: false
+contact_links:
+  - name: An idea
+    url: https://github.com/Kaizosha/mind./discussions/categories/ideas
+    about: Something mind. could do, or do another way. Ideas are talked over in Discussions.
+  - name: Help
+    url: https://github.com/Kaizosha/mind./discussions/categories/q-a
+    about: Trouble building it, installing it or using it. The manual's Troubleshooting page comes first.
+  - name: A step taken unasked, or a weakness
+    url: https://github.com/Kaizosha/mind./security/policy
+    about: Reported in private, not here. The security page says where.

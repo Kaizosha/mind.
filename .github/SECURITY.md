@@ -10,7 +10,7 @@ Fixes are made on `main`. No older version is kept up.
 
 ## What counts
 
-- A step that sends, pays, deletes or resets, taken with no question first, or a way to answer that question without a hand on the iPhone. The ones already known are listed in [Docs/AUDIT.md](Docs/AUDIT.md). A new one is worth a report.
+- A step that sends, pays, deletes or resets, taken with no question first, or a way to answer that question without a hand on the iPhone. The ones already known are listed in [Docs/AUDIT.md](../Docs/AUDIT.md). A new one is worth a report.
 - Words on a screen, a web page or a message that make mind. do something its person did not ask for. What is read from a screen is meant to be information and nothing more.
 - The Pilot answering anything but the mind. beside it on the same iPhone: another app, a web page, another device on the network.
 - A key leaving the keychain: into a file, a log, a trace, or a request to somewhere it was not meant for.
@@ -25,4 +25,4 @@ Fixes are made on `main`. No older version is kept up.
 - **The Pilot** listens on the iPhone's loopback interface, takes no request from a web page, and on an iPhone takes none without a key it has read from mind.'s own window.
 - mind. itself collects nothing. There is no account, no analytics, and no server of its own.
 
-[Docs/ARCHITECTURE.md](Docs/ARCHITECTURE.md), [Docs/MODELS.md](Docs/MODELS.md) and [Docs/VOICE.md](Docs/VOICE.md) have the whole of it.
+[What Leaves Your iPhone](../Manual/15-what-leaves-your-iphone.md) says this for the person using it. [Docs/ARCHITECTURE.md](../Docs/ARCHITECTURE.md), [Docs/MODELS.md](../Docs/MODELS.md) and [Docs/VOICE.md](../Docs/VOICE.md) have how it is made.

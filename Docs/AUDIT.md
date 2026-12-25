@@ -4,7 +4,7 @@ Every source and test file was read in full, against a list of what machines lik
 
 No code was changed for this. When something here is done, take its line out, and when nothing is left, delete the file.
 
-**835 lines can go**, each counted once: 768 of the 24,595 of code and scripts, and 67 of documents. 46 bugs were found on the way, and one more that is not proved. The first nine let a step that sends, pays or deletes through with nobody asked. Those are mended, so the list begins at 10. Two more of their kind came to light in the mending, 48 and 49. The last section is a different list: what would make mind. quicker or cheaper and waits for a trial.
+**803 lines can go**, each counted once: 768 of the 24,595 of code and scripts, and 35 of documents. 46 bugs were found on the way, and one more that is not proved. The first nine let a step that sends, pays or deletes through with nobody asked. Those are mended, so the list begins at 10. Two more of their kind came to light in the mending, 48 and 49. The last section is a different list: what would make mind. quicker or cheaper and waits for a trial.
 
 | What it is | Places | Lines | Of these at medium risk |
 |---|---|---|---|
@@ -12,12 +12,12 @@ No code was changed for this. When something here is done, take its line out, an
 | The same thing twice | 30 | 236 | 67 |
 | For versions that never were | 10 | 112 | 20 |
 | Options and wrappers nobody needs | 19 | 76 | – |
-| Documents that tell it again, or wrongly | 7 | 67 | – |
+| Documents that tell it again, or wrongly | 5 | 35 | – |
 | Needless work | 10 | 36 | – |
 | Tests that repeat others | 2 | 19 | – |
 | Guards that never fire | 20 | 45 | 1 |
 | Comments | 5 | 2 | – |
-| Together | 136 | 835 | 113 |
+| Together | 134 | 803 | 113 |
 
 | Where | Places | Lines |
 |---|---|---|
@@ -26,10 +26,10 @@ No code was changed for this. When something here is done, take its line out, an
 | `App/Brain/` | 26 | 106 |
 | `App/` itself | 14 | 76 |
 | `App/Library/` | 7 | 69 |
-| Documents | 7 | 67 |
 | `UITests/` | 8 | 47 |
 | `Scripts/` | 7 | 45 |
 | `App/Support/` | 6 | 39 |
+| Documents | 5 | 35 |
 | `Shared/` | 3 | 30 |
 | `App/Phone/` | 6 | 24 |
 | `App/Voice/` | 6 | 18 |
@@ -245,8 +245,6 @@ A setting nobody sets, or a function that only calls another.
 | `Docs/RELEASE.md:13-24` | “Before the first build”, which is long done. Move what the next app needs into the kit first. | 12 | low |
 | `Docs/TESTING.md:23` | Says that every UI test sets `MIND_CHOICES=none`. The Live Activity’s do not. One line there makes it true. | – | low |
 | `Docs/TESTING.md:58-84` | The launch hooks, explained here and in `Launch.swift`. The two have drifted apart. | 23 | low |
-| `README.md:50-66` | The table of folders, told a third time. | 17 | low |
-| `README.md:80-94` | Checks and Shipping, told again from `AGENTS.md` and `RELEASE.md`. | 15 | low |
 | `Resources/Settings.bundle/Reset.plist:15` | The page in the Settings app says a reset restores “the default appearance and haptics”. It puts every choice back. | – | low |
 
 ### Needless work
