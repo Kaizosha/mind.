@@ -113,6 +113,14 @@ final class ScreenTour: XCTestCase {
         keep("15-preferences-more")
         app.swipeUp()
         keep("16-preferences-end")
+        // Held, the mark at the end opens the letter from the maker.
+        element("preferences.logo").press(forDuration: 0.8)
+        XCTAssertTrue(element("credits.close").comes())
+        // It is written as it opens.
+        Thread.sleep(forTimeInterval: 2)
+        keep("30-made-by")
+        element("credits.close").tap()
+        XCTAssertTrue(element("preferences.close").comes())
         app.swipeDown()
         app.swipeDown()
 

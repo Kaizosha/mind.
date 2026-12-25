@@ -279,6 +279,11 @@ enum AppContent {
             ]),
             .init(title: "Kaizōsha", topics: [
                 .init(
+                    id: "maker",
+                    question: "Who makes \(name)?",
+                    answer: "Kon, at Kaizōsha. \(name) is an app of its own: it is not made by, or connected to, Anthropic, OpenAI or Apple."
+                ),
+                .init(
                     id: "contact",
                     question: "How do I reach Kaizōsha?",
                     answer: "Write to support@kaizosha.org for help. Include your device, the app version and what happened."
@@ -313,10 +318,12 @@ enum AppContent {
 
     // MARK: Credits
 
+    /// A letter from Kon, as in every Kaizōsha app. The kit signs it and sets the motto beneath.
     static let credits = CreditsContent.madeByKaizosha(paragraphs: [
-        "Hi, I’m kon (Kaizō Konpaku). I make **mind.** on my own at **Kaizōsha**.",
-        "You say what you want, and it works your \(Device.name) for you: it listens, thinks with the model you chose, and a Pilot looks at the screen and touches it.",
-        "mind. is its own app. It is not made by, or connected to, *OpenAI*, *Anthropic* or *Apple*.",
+        "Hi, I’m kon (Kaizō Konpaku). I make **\(name)** on my own at **Kaizōsha**.",
+        "I made it so you can say what’s on your mind and see it done. Speak the way you would to a person. \(name) and its Pilot open the app, read the screen, tap and type for you, and tell you how it went.",
+        "It thinks with the model *you choose*, and asks before it taps Send, Pay or Delete. There’s no account and no Kaizōsha server. Your conversations are kept *on your \(Device.name)*.",
+        "Thank you for using it. If something feels off or you have an idea, write to me at kon@kaizosha.org. I read every message.",
     ])
 }
 

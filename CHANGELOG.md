@@ -21,6 +21,7 @@
 - A new opening. The dot is there from the first moment the app is on the screen. It stands for half a second and dissolves, from its cracks and its rim, into the app's first screen. With Reduce Motion it fades.
 - The conversation and "Allow This?" show the sheet as the system draws it, as every other screen does. They painted a page of their own over it.
 - What scrolls beneath the place where you type fades there. In a long conversation the words ran on behind it and through it.
+- The letter in Made by Kaizōsha says what mind. is for and how to write to Kon. To open it, touch and hold the mark at the end of Preferences.
 - With no Pilot, mind. says how it is started in the build at hand. A build from TestFlight used to send you to Preferences for a button it does not have; now it says to open mindPilot-Runner from the Home Screen, and that a Mac puts it there.
 
 ## 1.0 (4)
