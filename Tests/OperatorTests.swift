@@ -247,6 +247,20 @@ struct OperatorTests {
         #expect(third.outcomes[1].text == "Not done: the person said no to the step before it.")
     }
 
+    /// The person allowed Send. A step before it can bring something else under the finger, and that is asked about.
+    @Test(arguments: [("Send", 1), ("Pay Now", 2)])
+    func whatWasAllowedIsLookedAtAgainAfterAnotherStep(underTheFinger: String, questions: Int) async throws {
+        let (worker, pilot, asked) = try await Self.ready(answers: [true, true]) { request, _ in
+            guard request.actions.count == 2 else { return Fixture.done(request, screen: chat) }
+            return PilotResponse(ok: false, error: "tap: not pressed.", notes: ["Tapped."], held: underTheFinger, observation: pay, ms: 1)
+        }
+        _ = try await worker.perform([Fixture.call("tap", ["element": 2])])
+        _ = try await worker.perform([Fixture.call("tap", ["element": 1]), Fixture.call("tap", ["element": 2])])
+        let together = pilot.requests.first { $0.actions.count == 2 }
+        #expect(together?.actions.map(\.careful) == [nil, true])
+        #expect(asked.questions.count == questions)
+    }
+
     @Test func whatRanBeforeTheQuestionStillRan() async throws {
         let (worker, pilot, asked) = try await Self.ready(answers: [false]) { request, _ in Fixture.done(request, screen: chat) }
         let result = try await worker.perform([

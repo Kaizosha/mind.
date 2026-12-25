@@ -424,10 +424,12 @@ final class Operator {
                             continue
                         }
                     }
-                } else if plan.risk == nil {
+                } else {
                     // A tap the model aimed at a screen it has just seen is vouched for by that screen. One that
-                    // follows other steps is not, so the Pilot looks under the finger before it lands. A key
-                    // pressed straight after another is on the same pad, which those presses leave as it was.
+                    // follows other steps is not, so the Pilot looks under the finger before it lands. That goes
+                    // for a step the person has allowed already too: they allowed the button by that name, and not
+                    // whatever has come to stand where it was. A key pressed straight after another is on the same
+                    // pad, which those presses leave as it was.
                     for index in plan.actions.indices where plan.actions[index].canBeHeld {
                         let isKey = plan.actions[index].kind == .key
                         let vouched = !disturbed && before != nil && (!isKey || before?.keyboard == true)
