@@ -533,9 +533,14 @@ final class LaunchTests: XCTestCase {
         askAboutAStep()
         let top = app.navigationBars["Allow This?"].firstMatch
         XCTAssertTrue(top.comes())
-        let from = top.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5))
-        let low = app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.98))
-        from.press(forDuration: 0.05, thenDragTo: low, withVelocity: .fast, thenHoldForDuration: 0)
+        // A Mac with other work to do can cut a pull short. The sheet then comes back up with the question
+        // still open, and is pulled again, as a person would.
+        for _ in 1...3 where top.exists {
+            let from = top.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5))
+            let low = app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.98))
+            from.press(forDuration: 0.05, thenDragTo: low, withVelocity: .fast, thenHoldForDuration: 0)
+            _ = top.goes(within: 3)
+        }
         XCTAssertTrue(said("Not allowed: Tap “Delete Contact”.").comes(within: 8))
         XCTAssertFalse(said("Allowed: Tap").exists)
     }
