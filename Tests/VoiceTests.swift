@@ -143,6 +143,7 @@ struct ListeningTests {
         var reasons: [String] = []
         var calls = 0
         var rests = 0
+        var wakings = 0
         var overs = 0
         var notes: [String] = []
 
@@ -158,6 +159,7 @@ struct ListeningTests {
             }
             listener.called = { [unowned self] in calls += 1 }
             listener.rested = { [unowned self] in rests += 1 }
+            listener.woke = { [unowned self] in wakings += 1 }
             listener.spokenOver = { [unowned self] in overs += 1 }
             listener.note = { [unowned self] in notes.append($0) }
             listener.rehearse(keeps: keeps)
@@ -286,6 +288,7 @@ struct ListeningTests {
         #expect(ear.listener.isResting)
         ear.listener.hears("Hey mind")
         #expect(!ear.listener.isResting)
+        #expect(ear.wakings == 1)
         ear.listener.hears("Hey mind, open Maps")
         await Self.until { !ear.said.isEmpty }
         #expect(ear.said == ["open Maps"])
@@ -294,6 +297,7 @@ struct ListeningTests {
         ear.listener.hears("and find coffee nearby")
         await Self.until { ear.said.count == 2 }
         #expect(ear.said.last == "and find coffee nearby")
+        #expect(ear.wakings == 1)
         ear.listener.cancel()
     }
 

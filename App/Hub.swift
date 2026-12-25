@@ -178,6 +178,9 @@ final class Hub {
         listener.rested = { [weak self] in
             self?.air.chime(.rest)
         }
+        listener.woke = { [weak self] in
+            self?.warm()
+        }
         listener.spokenOver = { [weak self] in
             // The person has begun to speak. mind stops talking and listens.
             self?.voiceLog("spoken over, so it stops talking")
@@ -624,7 +627,7 @@ final class Hub {
         }
     }
 
-    /// Gets the model ready while the person is still drawing breath: the connection it will be asked
+    /// Gets the model ready while the person is still speaking or typing: the connection it will be asked
     /// over is opened, or the model on the phone is brought into memory.
     func warm() {
         guard !agent.isWorking, Date().timeIntervalSince(warmedAt) > 30, let engine = try? preferences.engine() else { return }

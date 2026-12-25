@@ -32,8 +32,9 @@ final class Listener {
     var hearing: (String) -> Void = { _ in }
     /// Called when the person said its name and nothing else: they have its ear, and have not said what for.
     var called: () -> Void = {}
-    /// Called when it begins to rest.
+    /// Called when it begins to rest, and when it is awake again.
     var rested: () -> Void = {}
+    var woke: () -> Void = {}
     /// Called when the person speaks while mind is speaking.
     var spokenOver: () -> Void = {}
     /// Called before the microphone is taken, and after it is given back with why it was.
@@ -260,6 +261,7 @@ final class Listener {
         if !hearing, task == nil, !isHeld, waitingFor == nil {
             open()
         }
+        woke()
     }
 
     private func settleIntoRest() {

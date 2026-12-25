@@ -87,6 +87,9 @@ private struct Composer: View {
                 TextField(showsHeard ? "" : prompt, text: $hub.draft, axis: .vertical)
                     .lineLimit(1...4)
                     .focused($typing)
+                    .onChange(of: typing) {
+                        if typing { hub.warm() }
+                    }
                     .submitLabel(.send)
                     .onSubmit(send)
                     .accessibilityIdentifier("session.field")

@@ -15,6 +15,7 @@
 - What had arrived of an answer when you stopped it, or said something more, is never acted on.
 - "Open Maps", and nothing more, is done at once. No model is waited for or paid for.
 - A conversation taken up again after more than an hour goes on from what was said in it. The old screens are not sent again, which is quicker and costs less.
+- The line to the model is opened as you begin to type or say its name, and not when you have finished.
 - After a conversation closes, VoiceOver and Voice Control find what is on Home where it is. They looked some thirty points too low.
 - With no Pilot, mind. says how it is started in the build at hand. A build from TestFlight used to send you to Preferences for a button it does not have; now it says to open mindPilot-Runner from the Home Screen, and that a Mac puts it there.
 
