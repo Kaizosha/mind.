@@ -8,6 +8,7 @@ It is an agent that works the iPhone it is on: the app listens and thinks, and a
 
 - **Original code only.** Read anything; copy nothing from other projects. Apple's frameworks, InterfaceKit and declared Swift packages are what it is built from.
 - **Open source, and nothing private in it.** The source is given under the MIT license ([LICENSE](LICENSE)), as the kit's is. No key, no person's address, no device's identifier and no path on someone's Mac goes into a file or a commit message. The addresses the app itself shows are the house's own and are not private.
+- **A tool for developers.** mind. is given out as source, and built on a Mac for an iPhone of one's own. Nothing is made for the App Store or sent to it. TestFlight carries the app to its maker's iPhone and to nobody else's: `ship.json` names the one group, and no other is added to it.
 - **The kit's screens.** Start, Preferences, How to Use, App Version, Credits and every sheet are the kit's. The words are in `App/AppContent.swift`. Home (`App/Interface/Home/`) and the conversation (`App/Interface/Session/`) are the app's own, in SwiftUI, made of the kit's rows, actions, spacing and sheets. The conversation has two things the kit does not: the composer, and the approval sheet, which is laid out as the kit's action sheet is but refuses when it is closed. Its two answers are the kit's segmented actions (`InterfaceSegmentAction`), set as an action sheet's are: Don't Allow where Cancel stands and Allow beside it, or above it where the words are too long for one line, with Allow in red when the step costs money or something that was kept. The Live Activity cannot hold the kit's control, so it draws Don't Allow quiet and Allow filled, and in red by the same rule. If the kit gains either, use the kit's. What stands in a sheet paints nothing behind itself, so that the sheet is seen as the system draws it: a `NavigationStack` in one takes `.containerBackground(.clear, for: .navigation)`, and what stands at its foot is a `safeAreaBar`, beneath which the words fade. The opening is the app's own too (`App/Interface/Opening/`): the dot on the icon, which the launch screen shows in the same place, and which then dissolves into the first screen. The kit has three openings and takes no other, so this one stands outside the kit, against the kit's own rule, because it was asked for. It keeps the kit's manners: one color, the status bar out of the way, the switch for the launch haptic, Reduce Motion. When the kit has it as an opening, use the kit's.
 - **One place for what it takes.** What mind. needs before it can be asked anything is worked out in `Readiness` and shown in Setup (`App/Interface/Pages/SetupPage.swift`), a page of the kit's kind that also rises on the way to a conversation: once until it has been seen, and after that while something is missing. Something new that it takes goes there, not into a screen of its own. Whether there is a model is `Preferences.modelReadiness`, which the engine is made from too, so the two cannot disagree.
 - **Nothing that sends, pays or deletes without a hand on it.** A risky step waits in `Agent.Phase.asking` until the person allows it by tapping: Allow in the approval sheet, or Allow in the Live Activity, which answers only the question it was drawn for and only on an unlocked device. A voice can refuse and can stop; it can never allow. Keep it so.
@@ -46,9 +47,7 @@ One thing is told in one place. A change to what a person sees or does changes i
 - [Voice](Docs/VOICE.md): where the sound goes, how its own voice is kept out of what it hears, and the keeper of sound.
 - [Models](Docs/MODELS.md): the three engines, and what each is sent.
 - [Testing](Docs/TESTING.md): the checks, the stand-in model, and the hooks for trying things.
-- [Release](Docs/RELEASE.md): TestFlight, and what a TestFlight build can and cannot do.
-- [App Review](Docs/APP-REVIEW.md): how it stands against Apple's guidelines, what is in App Store Connect, and what is left for the owner.
-- [The listing](Docs/LISTING.md): the words on the App Store record.
+- [Release](Docs/RELEASE.md): how it is given out, which is as source, and the TestFlight build for its maker alone.
 - [What can go](Docs/AUDIT.md): lines nobody needs, and the bugs that are known, until they are dealt with.
 
 ## Checks
@@ -73,11 +72,11 @@ A change is committed on `main` and pushed there: no branch and no pull request.
 
 ## Shipping
 
-Write what testers should try in `Docs/WHAT-TO-TEST.md` and add a CHANGELOG entry, then:
+What is on `main` is what people build, so a change has shipped once it is pushed. For a TestFlight build, which only its maker gets, write what to try in `Docs/WHAT-TO-TEST.md` and add a CHANGELOG entry, then:
 
 ```sh
 python3 ../InterfaceKit/Scripts/ship.py bump     # next build number; commit and push
 python3 ../InterfaceKit/Scripts/ship.py all      # check, archive, upload, TestFlight
 ```
 
-`ship.py` ships only a clean checkout that is pushed, fills What to Test, adds the build to the TestFlight groups and chooses it for the App Store version. It never submits for App Review. Only the app ships; the Pilot cannot. [Docs/RELEASE.md](Docs/RELEASE.md) says what that means for a tester.
+`ship.py` ships only a clean checkout that is pushed, fills What to Test, adds the build to the group in `ship.json` and chooses it for the draft in App Store Connect, which is never submitted. Only the app ships; the Pilot cannot. [Docs/RELEASE.md](Docs/RELEASE.md) says what such a build can and cannot do.

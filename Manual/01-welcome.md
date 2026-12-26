@@ -33,7 +33,7 @@ The app hears you, asks the model what to do next, and hands each step to the Pi
 
 ## Why it comes as source
 
-mind. is not on the App Store and cannot be. What lets it see and touch other apps is Apple's UI testing, which only a Mac with Xcode can put on an iPhone, and which the App Store and TestFlight do not carry. So it is open source, under the [MIT license](../LICENSE): you build it on a Mac and put it on an iPhone of your own.
+mind. is a tool for developers. It is not on the App Store and cannot be: what lets it see and touch other apps is Apple's UI testing, which only a Mac with Xcode can put on an iPhone, and which the App Store and TestFlight do not carry. So it is open source, under the [MIT license](../LICENSE): you build it on a Mac and put it on an iPhone of your own.
 
 ## Before you use it
 

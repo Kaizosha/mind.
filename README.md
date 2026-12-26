@@ -4,7 +4,7 @@
 
 mind. is an agent that lives on the iPhone and works it for you, by [Kaizōsha](https://github.com/Kaizosha). Speak or type what you want, and it opens the apps, reads the screen, taps, types and scrolls until the thing is done, then says what it found or did.
 
-It is open source, and it comes as source: you build it on a Mac and put it on an iPhone of your own. It is not on the App Store and cannot be, and [Welcome to mind.](Manual/01-welcome.md) says why. It is its own app: it is not made by, or connected to, OpenAI, Anthropic or Apple.
+It is a tool for developers, and open source: you build it on a Mac and put it on an iPhone of your own. It is not on the App Store and cannot be, and [Welcome to mind.](Manual/01-welcome.md) says why. It is its own app: it is not made by, or connected to, OpenAI, Anthropic or Apple.
 
 ## The mind. Manual
 

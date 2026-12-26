@@ -4,7 +4,7 @@ Every source and test file was read in full, against a list of what machines lik
 
 No code was changed for this. When something here is done, take its line out, and when nothing is left, delete the file.
 
-**798 lines can go**, each counted once: 763 of the 24,595 of code and scripts, and 35 of documents. 46 bugs were found on the way, and one more that is not proved. The first nine let a step that sends, pays or deletes through with nobody asked. Those are mended, so the list begins at 10. Two more of their kind came to light in the mending, 48 and 49, and a trial on an iPhone showed two lesser ones, 50 and 51. The line numbers of those four are of commit `9fd34e6`. The last section is a different list: what would make mind. quicker or cheaper and waits for a trial.
+**786 lines can go**, each counted once: 763 of the 24,595 of code and scripts, and 23 of documents. 46 bugs were found on the way, and one more that is not proved. The first nine let a step that sends, pays or deletes through with nobody asked. Those are mended, so the list begins at 10. Two more of their kind came to light in the mending, 48 and 49, and a trial on an iPhone showed two lesser ones, 50 and 51. The line numbers of those four are of commit `9fd34e6`. The last section is a different list: what would make mind. quicker or cheaper and waits for a trial.
 
 | What it is | Places | Lines | Of these at medium risk |
 |---|---|---|---|
@@ -12,12 +12,12 @@ No code was changed for this. When something here is done, take its line out, an
 | The same thing twice | 30 | 231 | 67 |
 | For versions that never were | 10 | 112 | 20 |
 | Options and wrappers nobody needs | 19 | 76 | – |
-| Documents that tell it again, or wrongly | 5 | 35 | – |
+| Documents that tell it again, or wrongly | 3 | 23 | – |
 | Needless work | 10 | 36 | – |
 | Tests that repeat others | 2 | 19 | – |
 | Guards that never fire | 20 | 45 | 1 |
 | Comments | 5 | 2 | – |
-| Together | 134 | 798 | 113 |
+| Together | 132 | 786 | 113 |
 
 | Where | Places | Lines |
 |---|---|---|
@@ -29,7 +29,7 @@ No code was changed for this. When something here is done, take its line out, an
 | `UITests/` | 8 | 47 |
 | `Scripts/` | 7 | 45 |
 | `App/Support/` | 6 | 39 |
-| Documents | 5 | 35 |
+| Documents | 3 | 23 |
 | `Shared/` | 3 | 30 |
 | `App/Phone/` | 6 | 24 |
 | `App/Voice/` | 6 | 18 |
@@ -243,8 +243,6 @@ A setting nobody sets, or a function that only calls another.
 
 | Where | What | Lines | Risk |
 |---|---|---|---|
-| `Docs/APP-REVIEW.md:48` | Tells App Review of two ways in which the microphone opens. There are four more, one of them from the Lock Screen. | – | low |
-| `Docs/RELEASE.md:13-24` | “Before the first build”, which is long done. Move what the next app needs into the kit first. | 12 | low |
 | `Docs/TESTING.md:23` | Says that every UI test sets `MIND_CHOICES=none`. The Live Activity’s do not. One line there makes it true. | – | low |
 | `Docs/TESTING.md:58-84` | The launch hooks, explained here and in `Launch.swift`. The two have drifted apart. | 23 | low |
 | `Resources/Settings.bundle/Reset.plist:15` | The page in the Settings app says a reset restores “the default appearance and haptics”. It puts every choice back. | – | low |
