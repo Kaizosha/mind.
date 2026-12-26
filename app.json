@@ -4,7 +4,7 @@
   "bundleId": "org.kaizosha.mind",
   "team": "564DV375U4",
   "version": "1.0",
-  "build": 4,
+  "build": 5,
   "category": "public.app-category.productivity",
   "kitVersion": "4.7.0",
   "motionUsage": "mind. uses device motion to move light across the Kaizōsha logo.",
